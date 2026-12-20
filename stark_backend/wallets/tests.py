@@ -4,7 +4,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from django.core.cache import cache
-from django.db import connection, close_old_connections
+from django.db import connection, close_old_connections, connections
 from django.core.exceptions import ValidationError
 from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
@@ -215,13 +215,14 @@ class ExchangeRateQuoteConcurrencyTests(TransactionTestCase):
             except QuoteConflict:
                 results.append(("conflict", None))
             finally:
-                close_old_connections()
+                connections.close_all()
 
         threads = [Thread(target=activate, args=("10100",)), Thread(target=activate, args=("10200",))]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join(timeout=30)
+            self.assertFalse(thread.is_alive(), "exchange-rate worker did not terminate")
         self.assertCountEqual([result[0] for result in results], ["ok", "conflict"])
         self.assertEqual(ExchangeRateQuote.objects.filter(status="active").count(), 1)
         self.assertEqual(ExchangeRateQuote.objects.filter(status="active").first().version, 2)
