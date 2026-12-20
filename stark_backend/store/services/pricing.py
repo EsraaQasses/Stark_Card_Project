@@ -283,6 +283,13 @@ class PricingPolicy:
             category = CustomerCategory.objects.filter(is_default=True, is_active=True).first()
         if category is None:
             return base_pct
+        prefetched = getattr(product, "_pricing_category_profit_rates", None)
+        if (prefetched is not None
+                and getattr(product, "_pricing_category_id", None) == category.pk):
+            row = next((item for item in prefetched
+                        if item.customer_category_id == category.pk), None)
+            override = None if row is None else row.profit_percentage
+            return base_pct if override is None else Decimal(str(override))
         from store.models import ProductCategoryProfit
         override = ProductCategoryProfit.objects.filter(
             product_id=product.pk, customer_category_id=category.pk,

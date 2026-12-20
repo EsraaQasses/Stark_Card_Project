@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.pagination import PageNumberPagination
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, IntegerField, Prefetch, Q, Value
 from django.db import transaction
 from decimal import Decimal, InvalidOperation
 import time
@@ -662,6 +662,22 @@ class UserProductListView(viewsets.ReadOnlyModelViewSet):
                     to_attr='current_user_favorites',
                 )
             )
+            user = self.request.user
+            category = getattr(user, "category", None)
+            if (getattr(user, "role", None) != "admin"
+                    and not getattr(user, "is_staff", False)
+                    and not getattr(user, "is_superuser", False)):
+                if category is None or not category.is_active:
+                    from users.models import CustomerCategory
+                    category = CustomerCategory.objects.filter(is_default=True, is_active=True).first()
+                from store.models import ProductCategoryProfit
+                overrides = ProductCategoryProfit.objects.none() if category is None else ProductCategoryProfit.objects.filter(customer_category_id=category.pk)
+                queryset = queryset.prefetch_related(Prefetch(
+                    "category_profit_rates", queryset=overrides,
+                    to_attr="_pricing_category_profit_rates",
+                ))
+                # Identity guards the request-scoped prefetch if an instance is reused.
+                queryset = queryset.annotate(_pricing_category_id=Value(getattr(category, "pk", None), output_field=IntegerField()))
         queryset = queryset.order_by('name_en')
         
         # Apply filters
