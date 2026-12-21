@@ -6,8 +6,6 @@ Prevents blocking the main request thread during slow API calls.
 import logging
 import threading
 import queue
-import os
-import time
 from typing import Dict, Any, Callable
 from django.db import connection
 from django.core.mail import send_mail
@@ -21,8 +19,6 @@ logger = logging.getLogger(__name__)
 # Global task queue
 _task_queue = queue.Queue()
 _worker_thread = None
-_pending_poll_thread = None
-_pending_poll_lock = threading.Lock()
 
 
 def _get_audit_logger():
@@ -126,44 +122,6 @@ def _poll_pending_purchases_once():
         audit_logger.info("poll_done checked=%s updated=%s", checked, updated)
     except Exception as exc:
         audit_logger.error("poll_failed error=%s", exc)
-
-
-def _pending_purchase_poll_loop(interval_minutes: int):
-    """Background loop to poll pending purchases."""
-    audit_logger = _get_audit_logger()
-    audit_logger.info("pending_poll_started interval_minutes=%s", interval_minutes)
-    while True:
-        try:
-            # Close old connections before long-running tasks
-            connection.close()
-        except Exception:
-            pass
-        _poll_pending_purchases_once()
-        time.sleep(max(interval_minutes, 1) * 60)
-
-
-def start_pending_purchase_scheduler():
-    """Start background scheduler for pending purchase polling."""
-    global _pending_poll_thread
-    enabled = os.getenv("PENDING_PURCHASE_POLL_ENABLED", "true").lower() in ("1", "true", "yes")
-    if not enabled:
-        logger.info("Pending purchase polling disabled by env")
-        return
-
-    try:
-        interval = int(os.getenv("PENDING_PURCHASE_POLL_MINUTES", "5"))
-    except Exception:
-        interval = 5
-
-    with _pending_poll_lock:
-        if _pending_poll_thread is None or not _pending_poll_thread.is_alive():
-            _pending_poll_thread = threading.Thread(
-                target=_pending_purchase_poll_loop,
-                args=(interval,),
-                daemon=True,
-            )
-            _pending_poll_thread.start()
-            logger.info("Pending purchase polling thread started")
 
 
 def notify_purchase_completed(transaction_id: int, success: bool, error_msg: str = None):
