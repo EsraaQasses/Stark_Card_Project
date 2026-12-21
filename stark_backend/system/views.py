@@ -4,6 +4,9 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import action
+from django.db import connection
+from django.http import JsonResponse
+from django.views.decorators.http import require_GET
 from .models import Ad, LastAction, Notification, PushDeviceToken, SystemLog
 from .serializers import (
     AdSerializer,
@@ -16,6 +19,18 @@ from .serializers import (
 from users.permissions import IsAdminUser
 from system.models import log_admin_action
 
+
+@require_GET
+def health_check(request):
+    """Minimal readiness probe that confirms the configured database is reachable."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except Exception:
+        return JsonResponse({"status": "unavailable"}, status=503)
+    return JsonResponse({"status": "ok"})
+
 # الإشعارات
 class NotificationPagination(PageNumberPagination):
     page_size = 20
@@ -27,8 +42,11 @@ class NotificationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixi
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
     pagination_class = NotificationPagination
+    queryset = Notification.objects.none()
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset
         return Notification.objects.filter(recipient=self.request.user).order_by('-created_at', '-id')
 
     def perform_update(self, serializer):
