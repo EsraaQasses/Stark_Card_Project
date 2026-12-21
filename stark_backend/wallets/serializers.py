@@ -24,7 +24,7 @@ class WalletSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "user", "available_balance", "pending_balance", "currency"]
 
-    def get_display_conversions(self, obj):
+    def get_display_conversions(self, obj) -> dict[str, dict[str, object]]:
         quote = self._display_quote
         target = "USD" if obj.currency == "SYP" else "SYP"
         return wallet_equivalents(obj, target_currency=target, quote=quote)
@@ -68,19 +68,19 @@ class ExchangeRateQuoteSerializer(serializers.ModelSerializer):
             "rate_available", "usd_to_syp", "syp_to_usd", "error_code",
         ]
 
-    def get_spread_amount(self, obj):
+    def get_spread_amount(self, obj) -> Decimal:
         return obj.platform_sell_base_rate - obj.platform_buy_base_rate
 
-    def get_spread_percentage(self, obj):
+    def get_spread_percentage(self, obj) -> Decimal:
         return ((obj.platform_sell_base_rate - obj.platform_buy_base_rate) / obj.platform_buy_base_rate * Decimal("100")).quantize(Decimal("0.000001"))
 
-    def get_rate_available(self, obj):
+    def get_rate_available(self, obj) -> bool:
         return obj.status == ExchangeRateQuote.STATUS_ACTIVE
 
-    def get_usd_to_syp(self, obj):
+    def get_usd_to_syp(self, obj) -> str:
         return str(obj.platform_buy_base_rate)
 
-    def get_syp_to_usd(self, obj):
+    def get_syp_to_usd(self, obj) -> Decimal | None:
         if obj.status != ExchangeRateQuote.STATUS_ACTIVE:
             return None
         result = convert_display(
@@ -88,7 +88,7 @@ class ExchangeRateQuoteSerializer(serializers.ModelSerializer):
         )
         return result["converted_amount"]
 
-    def get_error_code(self, obj):
+    def get_error_code(self, obj) -> str | None:
         return None if obj.status == ExchangeRateQuote.STATUS_ACTIVE else "FX_RATE_UNAVAILABLE"
 
 

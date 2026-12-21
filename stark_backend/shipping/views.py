@@ -76,6 +76,8 @@ class ShippingViewSet(ShippingSummaryMixin, viewsets.ModelViewSet):
         })
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset
         user = self.request.user
         if user.role == 'admin':
             return (
@@ -788,6 +790,8 @@ class StandardShippingRequestViewSet(ShippingSummaryMixin, viewsets.ModelViewSet
     pagination_class = RequestPagination
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset
         user = self.request.user
         if user.role == 'admin':
             queryset = StandardShippingRequest.objects.all()

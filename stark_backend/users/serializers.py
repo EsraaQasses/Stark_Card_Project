@@ -1012,3 +1012,14 @@ class SimpleUserSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return 0.0
+
+
+class VerifyEmailResponseSerializer(serializers.Serializer):
+    message = serializers.CharField(required=False)
+    error = serializers.CharField(required=False)
+
+
+class CheckSecondPasswordSetupResponseSerializer(serializers.Serializer):
+    success = serializers.BooleanField(required=False)
+    is_second_password_set = serializers.BooleanField(required=False)
+    error = serializers.CharField(required=False)

@@ -19,7 +19,7 @@ from ..serializers import (
     UserProfileSerializer, UserSerializer, RegisterSerializer,
     VerifyOTPSerializer, UserLoginSerializer, AdminLoginSerializer,
     AdminStep1LoginSerializer, AdminStep2LoginSerializer, AdminStep3LoginSerializer,
-    UserLoginOTPSerializer
+    UserLoginOTPSerializer, VerifyEmailResponseSerializer,
 )
 from ..models import OTPCode, User, UserLoginSession
 from ..permissions import IsAdminUser
@@ -269,6 +269,7 @@ def verify_email(request):
 
 # -------------------- Email Verification View (Token-based) --------------------
 class VerifyEmailView(generics.GenericAPIView):
+    serializer_class = VerifyEmailResponseSerializer
     permission_classes = [AllowAny]
 
     def get(self, request):

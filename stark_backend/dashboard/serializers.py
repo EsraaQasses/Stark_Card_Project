@@ -23,7 +23,7 @@ class WalletSerializer(serializers.ModelSerializer):
         model = Wallet
         fields = ["id", "user", "currency", "balance", "display_conversions"]
 
-    def get_display_conversions(self, obj):
+    def get_display_conversions(self, obj) -> dict[str, dict[str, object]]:
         quote = self._display_quote
         target = "USD" if obj.currency == "SYP" else "SYP"
         return wallet_equivalents(obj, target_currency=target, quote=quote)

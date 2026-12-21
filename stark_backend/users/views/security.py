@@ -13,7 +13,7 @@ import logging
 from ..serializers import (
     AdminStep1LoginSerializer, AdminStep2LoginSerializer, 
     AdminStep3LoginSerializer, SetupSecondPasswordSerializer,
-    AdminProfileUpdateSerializer
+    AdminProfileUpdateSerializer, CheckSecondPasswordSetupResponseSerializer,
 )
 from ..models import AdminLoginSession, User, AdminSecurity, OTPCode
 from ..permissions import IsAdminUser
@@ -496,6 +496,7 @@ class SetupSecondPasswordView(generics.GenericAPIView):
 
 # -------------------- Check Second Password Setup --------------------
 class CheckSecondPasswordSetupView(generics.GenericAPIView):
+    serializer_class = CheckSecondPasswordSetupResponseSerializer
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
