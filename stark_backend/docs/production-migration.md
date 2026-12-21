@@ -4,15 +4,15 @@ This runbook covers application installation and migration preparation. It does 
 
 ## Build and install
 
-Use Python 3.12 and PostgreSQL 16. Install the pinned production runtime into a versioned virtual environment:
+Use Python 3.12 and PostgreSQL 16. The prepared VPS layout is `/opt/stark-card/current/.venv` for the runtime and `/opt/stark-card/current/stark_backend` for Django:
 
 ```sh
-python3.12 -m venv /opt/stark-card/venvs/RELEASE
-/opt/stark-card/venvs/RELEASE/bin/python -m pip install --requirement requirements-runtime.txt
-/opt/stark-card/venvs/RELEASE/bin/python -m pip check
+sudo -u stark-card python3.12 -m venv /opt/stark-card/current/.venv
+sudo -u stark-card /opt/stark-card/current/.venv/bin/python -m pip install --requirement /opt/stark-card/current/stark_backend/requirements-runtime.txt
+sudo -u stark-card /opt/stark-card/current/.venv/bin/python -m pip check
 ```
 
-Keep the release tree, virtual environment, and collected static files readable by the service account and non-writable. Install into a new versioned environment rather than modifying the active environment.
+Keep the release tree and virtual environment readable and non-writable during serving. The application account does not need write access to source code or the virtual environment.
 
 ## Configuration
 
@@ -26,7 +26,7 @@ STATIC_ROOT=/var/www/stark-card/static
 PENDING_PURCHASE_LOG_FILE=/var/lib/stark-card/logs/pending_purchases.log
 ```
 
-Create and assign ownership of media and log directories to the service account before starting the application. Django settings import does not create these directories. `collectstatic` needs write access to `STATIC_ROOT` only during the release build or static collection step; normal application startup does not need it.
+Create and assign ownership of media and log directories to the service account before starting the application. Django settings import does not create these directories. `collectstatic` needs write access to `STATIC_ROOT` only during release collection; afterward make that directory root-owned and read-only to the application account. Normal startup does not need static-directory write access.
 
 HSTS is disabled by default. Its environment controls are `SECURE_HSTS_SECONDS` (default `0`), `SECURE_HSTS_INCLUDE_SUBDOMAINS` (default `false`), and `SECURE_HSTS_PRELOAD` (default `false`). After verifying HTTPS end to end on every public path and confirming the proxy sets `X-Forwarded-Proto: https`, enable it in stages: use `SECURE_HSTS_SECONDS=300` on a canary, monitor redirects and browser behavior, then raise to one day and later to one year after the full hostname inventory has been verified. Keep include-subdomains and preload false until a separate review confirms every subdomain is HTTPS-only and the organization intentionally accepts preload-list behavior. Preload configuration is rejected unless include-subdomains is true and max-age is at least one year.
 
@@ -60,7 +60,7 @@ Run Gunicorn against the WSGI application using the versioned virtual environmen
 Pending purchase reconciliation is a one-shot command. Schedule it from one deployment timer at the desired cadence (the existing operational cadence is about five minutes):
 
 ```sh
-/opt/stark-card/venvs/RELEASE/bin/python /opt/stark-card/current/manage.py reconcile_pending_purchases
+/opt/stark-card/current/.venv/bin/python manage.py reconcile_pending_purchases
 ```
 
 The command uses a PostgreSQL session advisory lock. If another run is still active, the overlapping invocation reports that it skipped and exits without polling. Run it with the same database configuration as the web service. Do not start a copy in every Gunicorn worker or in management commands that are unrelated to reconciliation.
@@ -76,11 +76,10 @@ The tested runtime manifest is `requirements-runtime.txt`. The candidate targets
 ```sh
 sudo apt-get update
 sudo apt-get install -y python3.12 python3.12-venv python3.12-dev build-essential libpq5 postgresql-16 postgresql-client-16 nginx
-sudo install -d -o stark-card -g stark-card /opt/stark-card/venvs
-sudo -u stark-card python3.12 -m venv /opt/stark-card/venvs/RELEASE
-sudo -u stark-card /opt/stark-card/venvs/RELEASE/bin/python -m pip install --upgrade pip
-sudo -u stark-card /opt/stark-card/venvs/RELEASE/bin/python -m pip install -r /opt/stark-card/releases/COMMIT_SHA/stark_backend/requirements-runtime.txt
-sudo -u stark-card /opt/stark-card/venvs/RELEASE/bin/python -m pip check
+sudo -u stark-card python3.12 -m venv /opt/stark-card/current/.venv
+sudo -u stark-card /opt/stark-card/current/.venv/bin/python -m pip install --upgrade pip
+sudo -u stark-card /opt/stark-card/current/.venv/bin/python -m pip install -r /opt/stark-card/current/stark_backend/requirements-runtime.txt
+sudo -u stark-card /opt/stark-card/current/.venv/bin/python -m pip check
 ```
 
 The runtime manifest is fully pinned. Do not install `requirements-dev.txt` on the VPS. `libpq5` is for PostgreSQL client runtime support; `python3.12-dev`, `build-essential`, and the venv tools support clean Python package installation. PostgreSQL packages are needed only when PostgreSQL is hosted on this VPS; for a managed database, use only its client/network requirements.
@@ -155,24 +154,26 @@ Grant `CREATE` on the schema only to `stark_card_migrate`; keep that role out of
 Create only runtime writable paths for the service user. The release tree, Python environment, configuration file, and collected static directory must be readable but can remain read-only during serving:
 
 ```sh
-sudo install -d -o stark-card -g stark-card /var/lib/stark-card/media /var/lib/stark-card/logs /run/stark-card
+sudo install -d -o stark-card -g stark-card /var/lib/stark-card/media /var/lib/stark-card/logs
+sudo install -d -o root -g stark-card -m 0755 /run/stark-card
 sudo install -d -o root -g stark-card -m 0750 /var/www/stark-card/static
-sudo chown root:stark-card /etc/stark-card/production.env
-sudo chmod 0640 /etc/stark-card/production.env
+sudo chown root:root /etc/stark-card/production.env
+sudo chmod 0600 /etc/stark-card/production.env
 ```
 
-Keep the environment file root-owned and readable only by the `stark-card` group. It must use shell-compatible `NAME=value` lines so the manual one-shot command wrapper below can load it without putting secret values on a command line.
+Keep the environment file root-owned with mode `0600`. Systemd reads it as PID 1 and passes the configured variables to the service; the `stark-card` application account must not read or source the file. Do not put secret values in release files or command arguments. `ALAAEDDIN_TIMEOUT` is the exact implementation spelling: all characters are ASCII, and the variable is read by `third_party_apis/utils/connectors.py`.
 
 For a release, first use the migration operator and then collect static files into the external target:
 
 ```sh
-cd /opt/stark-card/releases/COMMIT_SHA/stark_backend
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/releases/COMMIT_SHA/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py check'
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/releases/COMMIT_SHA/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py check --deploy'
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/releases/COMMIT_SHA/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py makemigrations --check --dry-run'
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/releases/COMMIT_SHA/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py migrate --plan'
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/releases/COMMIT_SHA/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py migrate'
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/releases/COMMIT_SHA/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py collectstatic --noinput'
+sudo systemd-run --wait --collect --unit=stark-card-check --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py check
+sudo systemd-run --wait --collect --unit=stark-card-check-deploy --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py check --deploy
+sudo systemd-run --wait --collect --unit=stark-card-makemigrations-check --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py makemigrations --check --dry-run
+sudo systemd-run --wait --collect --unit=stark-card-migrate-plan --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py migrate --plan
+sudo systemd-run --wait --collect --unit=stark-card-migrate --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py migrate
+sudo systemd-run --wait --collect --unit=stark-card-collectstatic --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py collectstatic --noinput
+sudo chown -R root:stark-card /var/www/stark-card/static
+sudo chmod -R u=rwX,g=rX,o= /var/www/stark-card/static
 ```
 
 The deployment health endpoint is `GET /api/system/healthz/`; it returns `200 {"status":"ok"}` only after a database `SELECT 1` succeeds, otherwise `503 {"status":"unavailable"}`. It accepts GET only. Point the HTTP proxy health check at the HTTPS virtual host so Django sees the trusted forwarded-protocol header.
@@ -183,16 +184,18 @@ Verify the public HTTPS path after the proxy and Gunicorn are started:
 curl --fail --silent --show-error https://YOUR_CONFIGURED_HOST/api/system/healthz/
 ```
 
-Example Gunicorn command for the 2-vCPU candidate (two workers, four threads each; tune only after measured load testing):
+Prepared VPS Gunicorn command (two workers, 60-second timeout, private loopback HTTP; TLS terminates at the reverse proxy):
 
 ```sh
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/current/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/gunicorn --workers 2 --threads 4 --timeout 120 --bind unix:/run/stark-card/gunicorn.sock --access-logfile - --error-logfile - stark_backend.wsgi:application'
+sudo systemd-run --wait --collect --unit=stark-card-gunicorn-check --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/gunicorn --workers 2 --timeout 60 --bind 127.0.0.1:8002 --access-logfile - --error-logfile - stark_backend.wsgi:application
 ```
+
+For the persistent web service, use `ExecStart=/opt/stark-card/current/.venv/bin/gunicorn --workers 2 --timeout 60 --bind 127.0.0.1:8002 --access-logfile - --error-logfile - stark_backend.wsgi:application`, with `User=stark-card`, `WorkingDirectory=/opt/stark-card/current/stark_backend`, and `EnvironmentFile=/etc/stark-card/production.env`. The system manager reads the root-only environment file; Gunicorn workers run as `stark-card` and do not need access to it.
 
 Run the catalog one-shot command from the release directory and an environment that can reach PostgreSQL and the required providers:
 
 ```sh
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/current/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py sync_catalog_safe --sync-existing --max-lines 0'
+sudo systemd-run --wait --collect --unit=stark-card-catalog-once --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py sync_catalog_safe --sync-existing --max-lines 0
 ```
 
 `--max-lines 0` suppresses detail rows and preserves the summary. Provider IDs 2 and 3 must still identify `alaaeddin` and `stark-card`; ID 4 remains excluded. Provider identity validation runs before any provider contact or catalog mutation. `--stage-new` is a separate manual review workflow and drafts are disabled; it must not be added to the periodic sync invocation.
@@ -211,7 +214,7 @@ User=stark-card
 Group=stark-card
 WorkingDirectory=/opt/stark-card/current/stark_backend
 EnvironmentFile=/etc/stark-card/production.env
-ExecStart=/opt/stark-card/venvs/RELEASE/bin/python manage.py sync_catalog_safe --sync-existing --max-lines 0
+ExecStart=/opt/stark-card/current/.venv/bin/python manage.py sync_catalog_safe --sync-existing --max-lines 0
 TimeoutStartSec=4min
 PrivateTmp=true
 ProtectSystem=strict
@@ -235,12 +238,12 @@ WantedBy=timers.target
 Pending purchase reconciliation is a one-shot command with no positional arguments or options:
 
 ```sh
-sudo -u stark-card sh -c 'set -a; . /etc/stark-card/production.env; set +a; cd /opt/stark-card/current/stark_backend; exec /opt/stark-card/venvs/RELEASE/bin/python manage.py reconcile_pending_purchases'
+sudo systemd-run --wait --collect --unit=stark-card-reconcile-once --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py reconcile_pending_purchases
 ```
 
 It requires the production environment file, PostgreSQL, and write access to `PENDING_PURCHASE_LOG_FILE` and its parent directory. Provider calls use the connector timeout configuration (`API_CONNECTOR_TIMEOUT` defaults to 30 seconds; `ALAAEDDIN_TIMEOUT` defaults to 45 seconds; `API_CONNECTOR_RETRIES` defaults to 3). Schedule every five minutes and use a four-minute service timeout. PostgreSQL session advisory lock `(0x53544152, 0x4B505552)` lets only one process poll at a time; an overlapping invocation prints a skip and exits successfully. If the owner exits or loses its DB session, PostgreSQL releases its session lock.
 
-Example systemd unit and timer (the system manager reads the root-owned, `stark-card`-group-readable environment file):
+Example systemd unit and timer (the system manager reads the root-owned mode-`0600` environment file; the app account does not):
 
 ```ini
 # /etc/systemd/system/stark-card-reconcile.service
@@ -254,7 +257,7 @@ User=stark-card
 Group=stark-card
 WorkingDirectory=/opt/stark-card/current/stark_backend
 EnvironmentFile=/etc/stark-card/production.env
-ExecStart=/opt/stark-card/venvs/RELEASE/bin/python manage.py reconcile_pending_purchases
+ExecStart=/opt/stark-card/current/.venv/bin/python manage.py reconcile_pending_purchases
 TimeoutStartSec=4min
 PrivateTmp=true
 ProtectSystem=strict
