@@ -1,14 +1,47 @@
 from io import StringIO
+import logging
+import os
+import tempfile
 from unittest.mock import patch
 
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connection
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 
+from finance.services import FinanceService
+from users.models import User
+from wallets.models import Wallet
+from third_party_apis.models import APITransaction, ThirdPartyAPI
 from third_party_apis.management.commands.reconcile_pending_purchases import LOCK_KEY, LOCK_NAMESPACE
+from third_party_apis.tasks import _poll_pending_purchases_once
 
 
 class PendingPurchaseReconciliationCommandTests(TransactionTestCase):
+    def test_empty_reconciliation_initializes_audit_log_and_completes(self):
+        audit_logger = logging.getLogger("pending_purchases_audit")
+        old_handlers = list(audit_logger.handlers)
+        for handler in old_handlers:
+            audit_logger.removeHandler(handler)
+            handler.close()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            log_path = os.path.join(temp_dir, "logs", "pending_purchases.log")
+            try:
+                with override_settings(PENDING_PURCHASE_LOG_FILE=log_path):
+                    with patch("third_party_apis.services.api_service.APIService.update_order_status") as update:
+                        output = StringIO()
+                        call_command("reconcile_pending_purchases", stdout=output)
+                    update.assert_not_called()
+                    self.assertTrue(os.path.isfile(log_path))
+                    self.assertIn("completed", output.getvalue())
+            finally:
+                for handler in list(audit_logger.handlers):
+                    audit_logger.removeHandler(handler)
+                    handler.close()
+                for handler in old_handlers:
+                    audit_logger.addHandler(handler)
+
     def test_runs_one_reconciliation_under_advisory_lock(self):
         output = StringIO()
         with patch(
@@ -17,6 +50,76 @@ class PendingPurchaseReconciliationCommandTests(TransactionTestCase):
             call_command("reconcile_pending_purchases", stdout=output)
         poll.assert_called_once_with()
         self.assertIn("completed", output.getvalue())
+
+    def test_provider_errors_return_failure_and_release_the_lock(self):
+        with patch(
+            "third_party_apis.management.commands.reconcile_pending_purchases._poll_pending_purchases_once",
+            return_value={"checked": 1, "updated": 0, "failed": 1, "unknown": 0},
+        ):
+            with self.assertRaises(CommandError):
+                call_command("reconcile_pending_purchases", stdout=StringIO())
+
+        with patch(
+            "third_party_apis.management.commands.reconcile_pending_purchases._poll_pending_purchases_once",
+            return_value={"checked": 0, "updated": 0, "failed": 0, "unknown": 0},
+        ):
+            output = StringIO()
+            call_command("reconcile_pending_purchases", stdout=output)
+        self.assertIn("completed", output.getvalue())
+
+    def test_poll_classifies_unknown_timeout_and_missing_ids_and_ignores_completed(self):
+        user = User.objects.create_user(name="reconcile-test-user")
+        wallet = Wallet.objects.get(user=user, currency="USD")
+        wallet.available_balance = "100.00"
+        wallet.save(update_fields=["available_balance"])
+        provider = ThirdPartyAPI.objects.create(
+            name="Synthetic reconciliation provider",
+            provider="stark-card",
+            base_url="https://provider.invalid",
+        )
+
+        def purchase(key):
+            return FinanceService.withdraw(
+                wallet_id=wallet.pk, amount="1.00", idempotency_key=key
+            )
+
+        unknown = purchase("reconcile-unknown")
+        timed_out = purchase("reconcile-timeout")
+        missing_id = purchase("reconcile-missing-id")
+        completed = purchase("reconcile-completed")
+        FinanceService.approve(completed.pk)
+
+        for transaction, external_id in (
+            (unknown, "order-unknown"),
+            (timed_out, "order-timeout"),
+            (missing_id, ""),
+            (completed, "order-completed"),
+        ):
+            APITransaction.objects.create(
+                api_config=provider,
+                internal_transaction=transaction,
+                endpoint_used="/api/purchase",
+                external_transaction_id=external_id,
+                response_payload={},
+            )
+
+        def fake_status(_api_id, external_id):
+            if external_id == "order-timeout":
+                raise TimeoutError("synthetic provider timeout")
+            return {"success": True, "status": "unknown", "raw_status": "unrecognized"}
+
+        with patch("third_party_apis.tasks._get_audit_logger"):
+            with patch(
+                "third_party_apis.services.api_service.APIService.update_order_status",
+                side_effect=fake_status,
+            ) as update:
+                result = _poll_pending_purchases_once()
+
+        self.assertEqual(result, {"checked": 3, "updated": 0, "failed": 2, "unknown": 1})
+        self.assertCountEqual(
+            [call.args[1] for call in update.call_args_list],
+            ["order-unknown", "order-timeout"],
+        )
 
     def test_overlapping_run_skips_without_polling(self):
         lock_connection = connection.copy(alias="pending_purchase_lock_test")

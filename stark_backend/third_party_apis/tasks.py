@@ -4,6 +4,7 @@ Prevents blocking the main request thread during slow API calls.
 """
 
 import logging
+import os
 import threading
 import queue
 from typing import Dict, Any, Callable
@@ -80,48 +81,75 @@ def _poll_pending_purchases_once():
     from third_party_apis.services.api_service import APIService
 
     audit_logger = _get_audit_logger()
-    try:
-        pending_qs = APITransaction.objects.filter(
-            endpoint_used="/api/purchase",
-            internal_transaction__status="pending",
-        ).select_related("api_config", "internal_transaction")
+    pending_qs = APITransaction.objects.filter(
+        endpoint_used="/api/purchase",
+        internal_transaction__status="pending",
+    ).select_related("api_config", "internal_transaction")
 
-        checked = 0
-        updated = 0
-        for api_tx in pending_qs:
-            checked += 1
-            external_order_id = api_tx.external_transaction_id
-            if not external_order_id and isinstance(api_tx.response_payload, dict):
-                external_order_id = (
-                    api_tx.response_payload.get("local_id")
-                    or api_tx.response_payload.get("order_uuid")
-                )
-            if not external_order_id:
-                continue
+    checked = 0
+    updated = 0
+    failed = 0
+    unknown = 0
+    for api_tx in pending_qs:
+        checked += 1
+        external_order_id = api_tx.external_transaction_id
+        if not external_order_id and isinstance(api_tx.response_payload, dict):
+            external_order_id = (
+                api_tx.response_payload.get("local_id")
+                or api_tx.response_payload.get("order_uuid")
+            )
+        if not external_order_id:
+            failed += 1
+            audit_logger.warning(
+                "tx=%s provider=%s error=missing_external_order_id",
+                api_tx.internal_transaction_id,
+                api_tx.api_config.provider,
+            )
+            continue
 
+        try:
             result = APIService.update_order_status(api_tx.api_config_id, external_order_id)
-            if result.get("success"):
+        except Exception as exc:
+            result = {"success": False, "error": type(exc).__name__}
+
+        if result.get("success"):
+            status = result.get("status")
+            if status == "unknown":
+                unknown += 1
+                audit_logger.warning(
+                    "tx=%s provider=%s external=%s status=unknown",
+                    api_tx.internal_transaction_id,
+                    api_tx.api_config.provider,
+                    external_order_id,
+                )
+            else:
                 updated += 1
                 audit_logger.info(
                     "tx=%s provider=%s external=%s status=%s raw=%s",
                     api_tx.internal_transaction_id,
                     api_tx.api_config.provider,
                     external_order_id,
-                    result.get("status"),
+                    status,
                     result.get("raw_status"),
                 )
-            else:
-                audit_logger.warning(
-                    "tx=%s provider=%s external=%s error=%s",
-                    api_tx.internal_transaction_id,
-                    api_tx.api_config.provider,
-                    external_order_id,
-                    result.get("error"),
-                )
+        else:
+            failed += 1
+            audit_logger.warning(
+                "tx=%s provider=%s external=%s error=%s",
+                api_tx.internal_transaction_id,
+                api_tx.api_config.provider,
+                external_order_id,
+                result.get("error", "status_check_failed"),
+            )
 
-        audit_logger.info("poll_done checked=%s updated=%s", checked, updated)
-    except Exception as exc:
-        audit_logger.error("poll_failed error=%s", exc)
+    audit_logger.info(
+        "poll_done checked=%s updated=%s failed=%s unknown=%s",
+        checked,
+        updated,
+        failed,
+        unknown,
+    )
+    return {"checked": checked, "updated": updated, "failed": failed, "unknown": unknown}
 
 
 def notify_purchase_completed(transaction_id: int, success: bool, error_msg: str = None):

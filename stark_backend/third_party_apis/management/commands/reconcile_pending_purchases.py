@@ -25,7 +25,12 @@ class Command(BaseCommand):
                 return
 
             try:
-                _poll_pending_purchases_once()
+                result = _poll_pending_purchases_once()
+                if isinstance(result, dict) and result.get("failed", 0):
+                    raise CommandError(
+                        "Pending purchase reconciliation completed with "
+                        f"{result['failed']} provider or data errors."
+                    )
                 self.stdout.write("Pending purchase reconciliation completed.")
             finally:
                 cursor.execute("SELECT pg_advisory_unlock(%s, %s)", (LOCK_NAMESPACE, LOCK_KEY))
