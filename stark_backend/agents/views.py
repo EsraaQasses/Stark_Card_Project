@@ -978,6 +978,7 @@ class AgentCreditLimitAPIView(APIView):
 # ------------------ Agent product assignments ------------------
 class AgentProductAssignmentAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+    serializer_class = AgentProductAssignmentSerializer
 
     def get(self, request):
         """عرض جميع التخصيصات"""
@@ -1079,6 +1080,7 @@ class AgentProductAssignmentAPIView(APIView):
 # ------------------ إضافة / حذف / عرض منطقة للوكيل ------------------
 class AgentRegionAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
+    serializer_class = AgentProfileRegionSerializer
 
     def get(self, request):
         """عرض جميع الوكلاء اللي عندهم منطقة فقط"""

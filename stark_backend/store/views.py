@@ -23,7 +23,12 @@ from .serializers import (
     ProductCreateUpdateSerializer,
     ProductRequirementSerializer,
     FavoriteSerializer,
+    FavoriteProductActionSerializer,
+    FavoriteAddResponseSerializer,
+    FavoriteRemoveResponseSerializer,
+    FavoriteToggleResponseSerializer,
     PurchaseSerializer,
+    PurchaseHistoryResponseSerializer,
     UserPurchaseListSerializer,
     StoreProductSerializer,
     StoreProductCreateSerializer,
@@ -38,7 +43,7 @@ from store.services.currency_service import CurrencyService
 from store.services.price_service import PriceService
 from wallets.rate_quotes import ExchangeRateQuoteService
 from third_party_apis.utils.connectors import ConnectorFactory
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, OpenApiTypes, extend_schema
 
 logger = logging.getLogger(__name__)
 
@@ -1355,6 +1360,7 @@ class FavoriteViewSet(viewsets.ViewSet):
     """
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=FavoriteSerializer(many=True))
     def list(self, request):
         """Get all favorites for the current user."""
         favorites = Favorite.objects.filter(
@@ -1367,6 +1373,7 @@ class FavoriteViewSet(viewsets.ViewSet):
         serializer = FavoriteSerializer(favorites, many=True)
         return Response(serializer.data)
 
+    @extend_schema(request=FavoriteProductActionSerializer, responses=FavoriteAddResponseSerializer)
     @action(detail=False, methods=["post"])
     def add(self, request):
         """Add a product to favorites."""
@@ -1407,6 +1414,7 @@ class FavoriteViewSet(viewsets.ViewSet):
             status=status.HTTP_201_CREATED
         )
 
+    @extend_schema(request=FavoriteProductActionSerializer, responses=FavoriteRemoveResponseSerializer)
     @action(detail=False, methods=["post"])
     def remove(self, request):
         """Remove a product from favorites."""
@@ -1436,6 +1444,7 @@ class FavoriteViewSet(viewsets.ViewSet):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+    @extend_schema(request=FavoriteProductActionSerializer, responses=FavoriteToggleResponseSerializer)
     @action(detail=False, methods=["post"])
     def toggle(self, request):
         """Toggle favorite status for a product."""
@@ -1486,7 +1495,9 @@ class PurchaseViewSet(viewsets.ViewSet):
     Viewset for handling product purchases.
     """
     permission_classes = [IsAuthenticated]
+    serializer_class = UserPurchaseListSerializer
 
+    @extend_schema(responses=PurchaseHistoryResponseSerializer)
     def list(self, request):
         """List the current user's purchase transactions."""
         try:
@@ -1571,6 +1582,7 @@ class PurchaseViewSet(viewsets.ViewSet):
             status=status.HTTP_200_OK,
         )
     
+    @extend_schema(request=PurchaseSerializer, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'])
     def purchase(self, request):
         """Process a product purchase."""

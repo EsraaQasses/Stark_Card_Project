@@ -30,6 +30,19 @@ class PushDeviceTokenUnregisterSerializer(serializers.Serializer):
         if not token.startswith(("ExpoPushToken[", "ExponentPushToken[")) or not token.endswith("]"):
             raise serializers.ValidationError("A valid Expo push token is required.")
         return token
+
+
+class PushDeviceTokenRegisterResponseSerializer(serializers.Serializer):
+    registered = serializers.BooleanField()
+    created = serializers.BooleanField()
+    token = serializers.CharField()
+    platform = serializers.CharField()
+    is_active = serializers.BooleanField()
+
+
+class PushDeviceTokenUnregisterResponseSerializer(serializers.Serializer):
+    unregistered = serializers.BooleanField()
+    updated = serializers.IntegerField()
 class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification

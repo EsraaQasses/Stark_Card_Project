@@ -249,6 +249,7 @@ class ExchangeRateQuoteActivateView(APIView):
 class WalletCurrencyView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(operation_id="wallet_currency_retrieve")
     def get(self, request, currency):
         """Get wallet information for a specific currency (USD or SYP)"""
         try:

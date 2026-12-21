@@ -266,6 +266,26 @@ REST_FRAMEWORK = {
     }
 }
 
+# Keep generated enum component names stable and tied to their source model
+# choices. This affects schema generation only, not runtime field validation.
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Stark Card API",
+    "VERSION": "2.0.0",
+    "ENUM_NAME_OVERRIDES": {
+        "Currency": "users.models.User.CURRENCY_CHOICES",
+        "BalanceAdjustmentCurrency": "users.models.CustomerBalanceAdjustment.CURRENCY_CHOICES",
+        "TransactionStatus": "transactions.models.Transaction.STATUS_CHOICES",
+        "PaymentStatus": "payment.models.Payment.STATUS_CHOICES",
+        "ExchangeRateQuoteStatus": "wallets.models.ExchangeRateQuote.STATUS_CHOICES",
+        "BalanceAdjustmentStatus": "users.models.CustomerBalanceAdjustment.STATUS_CHOICES",
+        "ProductSyncRunStatus": "third_party_apis.models.ProductSyncRun.STATUS_CHOICES",
+        "ProductSyncResultStatus": "third_party_apis.models.ProductSyncResult.STATUS_CHOICES",
+        "Provider": "third_party_apis.models.ThirdPartyAPI.PROVIDER_CHOICES",
+        "ShippingStatus": "shipping.models.Shipping.STATUS_CHOICES",
+        "RequestStatus": "all_requests.models.Request.STATUS_CHOICES",
+    },
+}
+
 # JWT settings
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=24),  # Increased from 60 minutes

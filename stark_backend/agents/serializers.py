@@ -21,7 +21,7 @@ class AgentProfileSerializer(serializers.ModelSerializer):
 
 class AgentProductAssignmentSerializer(serializers.ModelSerializer):
     agent_name = serializers.ReadOnlyField(source='agent.full_name')
-    product_name = serializers.ReadOnlyField(source='product.name')
+    product_name = serializers.ReadOnlyField(source='product.name_en')
 
     class Meta:
         model = AgentProductAssignment

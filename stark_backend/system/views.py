@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import action
+from drf_spectacular.utils import extend_schema
 from django.db import connection
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
@@ -14,6 +15,8 @@ from .serializers import (
     NotificationSerializer,
     PushDeviceTokenSerializer,
     PushDeviceTokenUnregisterSerializer,
+    PushDeviceTokenRegisterResponseSerializer,
+    PushDeviceTokenUnregisterResponseSerializer,
     SystemLogSerializer,
 )
 from users.permissions import IsAdminUser
@@ -69,6 +72,7 @@ class NotificationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixi
 class PushTokenRegisterView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(request=PushDeviceTokenSerializer, responses=PushDeviceTokenRegisterResponseSerializer)
     def post(self, request):
         serializer = PushDeviceTokenSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -98,6 +102,7 @@ class PushTokenRegisterView(APIView):
 class PushTokenUnregisterView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(request=PushDeviceTokenUnregisterSerializer, responses=PushDeviceTokenUnregisterResponseSerializer)
     def post(self, request):
         serializer = PushDeviceTokenUnregisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -169,6 +174,7 @@ class AdListView(generics.ListAPIView):
 class SystemLogListView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @extend_schema(responses=SystemLogSerializer(many=True))
     def get(self, request):
         user = request.user
         if getattr(user, "role", None) != "admin":
@@ -182,6 +188,7 @@ class SystemLogListView(APIView):
 class LastActionListAPIView(APIView):
     permission_classes = [IsAdminUser]
 
+    @extend_schema(responses=LastActionSerializer(many=True))
     def get(self, request):
         actions = LastAction.objects.all().order_by('-created_at')
         serializer = LastActionSerializer(actions, many=True)

@@ -1,12 +1,21 @@
 from .profit_matrix import ProductProfitMatrixView
 # store/urls.py - Updated
 from django.urls import path, include
+from drf_spectacular.utils import extend_schema
 from rest_framework.routers import DefaultRouter
 from .views import (
     SectionViewSet, ProductViewSet, UserSectionListView, UserProductListView,
     FavoriteViewSet, PurchaseViewSet, ExternalProductViewSet, StoreProductViewSet,
     PriceConversionView
 )
+
+
+class ProductBulkToggleLegacyAliasView(ProductViewSet):
+    """Keep the underscore alias's OpenAPI operation ID unique."""
+
+    @extend_schema(operation_id="store_admin_products_bulk_toggle_hyphen_alias")
+    def bulk_toggle(self, *args, **kwargs):
+        return super().bulk_toggle(*args, **kwargs)
 
 admin_router = DefaultRouter()
 admin_router.register(r"sections", SectionViewSet, basename="admin-section")
@@ -28,7 +37,7 @@ urlpatterns = [
          ProductViewSet.as_view({'get': 'requirements', 'post': 'requirements', 'delete': 'requirements'}),
          name="product-requirements"),
     path("admin/products/bulk-toggle/", 
-         ProductViewSet.as_view({'post': 'bulk_toggle'}), 
+         ProductBulkToggleLegacyAliasView.as_view({'post': 'bulk_toggle'}),
          name="bulk-toggle-products"),
     
     # User endpoints
