@@ -29,6 +29,10 @@ with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
     else:
         result = {"rejected": False, "paths": {
             name: str(config[name]) for name in sys.argv[2:]
+        }, "hsts": {
+            "seconds": config["SECURE_HSTS_SECONDS"],
+            "include_subdomains": config["SECURE_HSTS_INCLUDE_SUBDOMAINS"],
+            "preload": config["SECURE_HSTS_PRELOAD"],
         }}
 text = out.getvalue() + err.getvalue()
 result["printed"] = [name for name in (
@@ -131,6 +135,42 @@ class FilesystemSettingsTests(unittest.TestCase):
         result = self.probe("production", self.paths)
         self.assertFalse(result["rejected"])
         self.assertEqual(result["printed"], [])
+
+    def test_hsts_is_disabled_by_default_for_production(self):
+        result = self.probe("production", self.paths)
+        self.assertEqual(result["hsts"], {
+            "seconds": 0, "include_subdomains": False, "preload": False,
+        })
+
+    def test_hsts_can_be_staged_with_environment_values(self):
+        env = dict(self.env, DJANGO_ENV="production", **self.paths)
+        env.update(
+            SECURE_HSTS_SECONDS="86400",
+            SECURE_HSTS_INCLUDE_SUBDOMAINS="false",
+            SECURE_HSTS_PRELOAD="false",
+        )
+        child = subprocess.run(
+            [sys.executable, "-B", "-c", PROBE, str(self.settings), *PATH_KEYS],
+            env=env, cwd=self.root, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(child.returncode, 0, child.stderr[-1500:])
+        self.assertEqual(json.loads(child.stdout)["hsts"], {
+            "seconds": 86400, "include_subdomains": False, "preload": False,
+        })
+
+    def test_hsts_preload_requires_safe_prerequisites(self):
+        env = dict(self.env, DJANGO_ENV="production", **self.paths)
+        env.update(
+            SECURE_HSTS_SECONDS="86400",
+            SECURE_HSTS_INCLUDE_SUBDOMAINS="false",
+            SECURE_HSTS_PRELOAD="true",
+        )
+        child = subprocess.run(
+            [sys.executable, "-B", "-c", PROBE, str(self.settings), *PATH_KEYS],
+            env=env, cwd=self.root, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(child.returncode, 0, child.stderr[-1500:])
+        self.assertTrue(json.loads(child.stdout)["rejected"])
 
 
 if __name__ == "__main__":

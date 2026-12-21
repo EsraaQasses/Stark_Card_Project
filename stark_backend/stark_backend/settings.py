@@ -392,6 +392,16 @@ if DJANGO_ENV in {"staging", "production"}:
 if USE_SECURE_PROXY_HEADER:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', default=USE_HTTPS, required=DJANGO_ENV in {"staging", "production"})
+SECURE_HSTS_SECONDS = env_int('SECURE_HSTS_SECONDS', default=0, minimum=0, maximum=63072000)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', default=False)
+SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', default=False)
+if SECURE_HSTS_PRELOAD and (
+    not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31536000
+):
+    raise ImproperlyConfigured(
+        "HSTS preload requires SECURE_HSTS_INCLUDE_SUBDOMAINS=True and "
+        "SECURE_HSTS_SECONDS of at least 31536000."
+    )
 
 # File upload settings - increased for product images
 FILE_UPLOAD_MAX_MEMORY_SIZE = 70 * 1024 * 1024  # 10MB
