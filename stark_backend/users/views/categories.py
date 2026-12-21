@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ValidationError
 from django.db import transaction
 from rest_framework.decorators import api_view, permission_classes, action
@@ -111,6 +113,7 @@ class CustomerCategoryViewSet(viewsets.ModelViewSet):
         super().perform_destroy(instance)
 
 
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def assign_user_category(request):
@@ -208,6 +211,7 @@ def assign_user_category(request):
             'detail': str(e)
         }, status=status.HTTP_400_BAD_REQUEST)
 
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def bulk_assign_category(request):
@@ -294,6 +298,7 @@ def bulk_assign_category(request):
         }, status=status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def user_categories_report(request):

@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 import random
 import secrets
 from datetime import timedelta
@@ -203,6 +205,7 @@ class AdminLoginView(generics.GenericAPIView):
 class LogoutView(APIView):
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         refresh_token = request.data.get("refresh")
 
@@ -219,6 +222,7 @@ class LogoutView(APIView):
 
 
 # -------------------- Email Verification --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([OTPRequestThrottle])
@@ -282,6 +286,7 @@ class VerifyEmailView(generics.GenericAPIView):
 
 
 # -------------------- Resend OTP --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([OTPRequestThrottle])

@@ -1,3 +1,4 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
 # users/views/admin.py - UPDATED WITH PROPER IMPORTS
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, permission_classes
@@ -22,6 +23,7 @@ from ..services.role_service import RoleService
 logger = logging.getLogger(__name__)
 
 # -------------------- Ban User --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def ban_user(request, user_id):
@@ -53,6 +55,7 @@ def ban_user(request, user_id):
 
 
 # -------------------- Unban User --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def unban_user(request, user_id):
@@ -80,6 +83,7 @@ def unban_user(request, user_id):
 
 
 # -------------------- Make User Agent --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def make_user_agent(request, user_id):
@@ -113,6 +117,7 @@ def make_user_agent(request, user_id):
 
 
 # -------------------- Make User Admin --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def make_user_admin(request, user_id):
@@ -312,6 +317,7 @@ def admin_user_detail(request, user_id):
 
 
 # -------------------- Remove Admin Role --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def remove_admin_role(request, user_id):
@@ -367,6 +373,7 @@ def remove_admin_role(request, user_id):
 
 
 # -------------------- Promote to Sub-Admin --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def promote_to_sub_admin(request, user_id):
@@ -399,6 +406,7 @@ def promote_to_sub_admin(request, user_id):
 
 
 # -------------------- Delete User (Admin Only) --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['DELETE'])
 @permission_classes([IsAdminUser])
 def delete_user(request, user_id):
@@ -431,6 +439,7 @@ def delete_user(request, user_id):
 
 
 # -------------------- List Banned Users --------------------
+@extend_schema(responses=JSON_OBJECT_ARRAY, request=None)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def list_users(request):
@@ -445,6 +454,7 @@ def list_users(request):
 
 
 # -------------------- User Statistics --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def user_stats(request):

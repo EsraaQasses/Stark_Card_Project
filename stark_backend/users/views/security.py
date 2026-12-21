@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 # users/views/security.py - UPDATED AND FIXED VERSION
 import secrets
 import random
@@ -648,6 +650,7 @@ class AdminProfileUpdateView(generics.UpdateAPIView):
 
 
 # -------------------- Debug Session --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST', 'GET'])
 @permission_classes([AllowAny])
 def debug_session(request):

@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST, JSON_OBJECT_CREATED
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,6 +17,7 @@ from django.core.files import File
 class GenerateUserQRCodeView(APIView):
     permission_classes = [IsAuthenticated]
     
+    @extend_schema(responses=JSON_OBJECT_CREATED, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         serializer = QRCodeGenerateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

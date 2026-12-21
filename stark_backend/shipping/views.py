@@ -1,3 +1,4 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST, JSON_OBJECT_CREATED
 # shipping/views.py - FIXED VERSION
 from rest_framework import viewsets, status, permissions
 from rest_framework.views import APIView
@@ -605,6 +606,7 @@ class AgentShippingRequestView(APIView):
     permission_classes = [IsRegularUser]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    @extend_schema(responses=JSON_OBJECT_CREATED, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         data = request.data or {}
         amount = data.get("amount")
@@ -672,6 +674,7 @@ class AgentCashoutRequestView(APIView):
     permission_classes = [IsRegularUser]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    @extend_schema(responses=JSON_OBJECT_CREATED, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         # Only agents can request cashout from admin
         if request.user.role != "agent":

@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import status
@@ -16,6 +18,7 @@ from ..services.customer_admin import (
 class CustomerAggregateView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request, customer_id):
         try:
             return Response(
@@ -46,6 +49,7 @@ class CustomerAggregateView(APIView):
 class CustomerActionView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request, customer_id, action):
         service = CustomerAdministrationService
         reason = request.data.get("reason", "")
@@ -256,6 +260,7 @@ class CustomerActionView(APIView):
 class CustomerBalanceAdjustmentRequestView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request, customer_id):
         try:
             adjustment = (
@@ -310,6 +315,7 @@ class CustomerBalanceAdjustmentRequestView(APIView):
 class CustomerBalanceAdjustmentDecisionView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request, adjustment_id, decision):
         try:
             adjustment = (
