@@ -1,9 +1,10 @@
 from io import StringIO
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 
 from store.models import ExternalProduct, Product, Section, StoreProduct
@@ -15,6 +16,10 @@ class SyncCatalogSafeCommandTests(TestCase):
         self.api = ThirdPartyAPI.objects.create(
             id=2, name="Synthetic Alaeddin", provider="alaaeddin",
             base_url="https://provider.invalid", is_active=True,
+        )
+        self.stark_api = ThirdPartyAPI.objects.create(
+            id=3, name="Synthetic Stark Card", provider="stark-card",
+            base_url="https://stark.invalid", is_active=True,
         )
         self.section_parent = Section.objects.create(name_en="Telecom", name_ar="اتصالات")
         self.section = Section.objects.create(
@@ -43,7 +48,7 @@ class SyncCatalogSafeCommandTests(TestCase):
     def test_sync_existing_uses_service_and_zero_lines_keeps_summary(self, sync):
         sync.return_value = {"success": True}
         result = self.run_command("--sync-existing", "--max-lines", "0")
-        sync.assert_called_once_with(self.api.id)
+        self.assertEqual(sync.call_args_list, [call(self.api.id), call(self.stark_api.id)])
         self.assertIn("=== CATALOG SUMMARY ===", result)
         self.assertIn("READY_TO_STAGE: 1", result)
         self.assertNotIn("EXT=synthetic-1", result)
@@ -59,10 +64,11 @@ class SyncCatalogSafeCommandTests(TestCase):
         self.assertTrue(store.administrator_disabled)
 
     def test_provider_filter_limits_rows_but_report_has_selected_provider(self):
-        other = ThirdPartyAPI.objects.create(
-            name="Synthetic Stark", provider="stark-card", base_url="https://other.invalid", is_active=True,
+        excluded = ThirdPartyAPI.objects.create(
+            id=4, name="Synthetic second Alaeddin", provider="alaaeddin",
+            base_url="https://excluded.invalid", is_active=True,
         )
-        ExternalProduct.objects.create(api_config=other, external_id="other-1", name="Other", base_price="1")
+        ExternalProduct.objects.create(api_config=excluded, external_id="excluded-1", name="Excluded", base_price="1")
         result = self.run_command("--provider", "2")
         self.assertIn("READY_TO_STAGE: 1", result)
         self.assertNotIn("Other", result)
@@ -72,6 +78,24 @@ class SyncCatalogSafeCommandTests(TestCase):
         with self.assertRaises(RuntimeError):
             self.run_command("--sync-existing")
         self.assertEqual(Product.objects.count(), 0)
+
+    @patch("third_party_apis.management.commands.sync_catalog_safe.ProductSynchronizationService.synchronize")
+    def test_sync_rejects_missing_provider_before_contact_or_catalog_writes(self, sync):
+        self.stark_api.delete()
+        with self.assertRaisesMessage(CommandError, "configured ID 3"):
+            self.run_command("--sync-existing")
+        sync.assert_not_called()
+        self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(StoreProduct.objects.count(), 0)
+
+    @patch("third_party_apis.management.commands.sync_catalog_safe.ProductSynchronizationService.synchronize")
+    def test_sync_rejects_mismatched_provider_before_contact_or_catalog_writes(self, sync):
+        ThirdPartyAPI.objects.filter(pk=3).update(provider="alaaeddin")
+        with self.assertRaisesMessage(CommandError, "configured ID 3"):
+            self.run_command("--sync-existing")
+        sync.assert_not_called()
+        self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(StoreProduct.objects.count(), 0)
 
     def test_report_and_repeated_dry_runs_are_stable(self):
         with TemporaryDirectory() as tmp:

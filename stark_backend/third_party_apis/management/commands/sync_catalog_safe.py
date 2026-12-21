@@ -136,9 +136,19 @@ class Command(BaseCommand):
         parser.add_argument('--provider', type=int, choices=[2, 3], help='Optional provider for report/staging only')
 
     def handle(self, *args, **opts):
-        allowed = list(ThirdPartyAPI.objects.filter(id__in=[2, 3], is_active=True))
         if opts['stage_new'] and opts['sync_existing']:
             raise CommandError('Run catalog synchronization and draft staging separately.')
+        expected = {2: 'alaaeddin', 3: 'stark-card'}
+        relevant = set(expected) if opts['sync_existing'] or opts['stage_new'] else set()
+        if opts['provider'] is not None:
+            relevant.add(opts['provider'])
+        actual = {api.id: api.provider for api in ThirdPartyAPI.objects.filter(id__in=relevant)}
+        for provider_id in sorted(relevant):
+            if actual.get(provider_id) != expected[provider_id]:
+                raise CommandError(
+                    f'Provider identity mismatch for configured ID {provider_id}; expected {expected[provider_id]}.'
+                )
+        allowed = list(ThirdPartyAPI.objects.filter(id__in=[2, 3], is_active=True))
         if opts['sync_existing']:
             for api in sorted(allowed, key=lambda x: 0 if x.id == 2 else 1):
                 try:
