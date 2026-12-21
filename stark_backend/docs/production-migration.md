@@ -171,6 +171,7 @@ sudo systemd-run --wait --collect --unit=stark-card-check-deploy --property=User
 sudo systemd-run --wait --collect --unit=stark-card-makemigrations-check --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py makemigrations --check --dry-run
 sudo systemd-run --wait --collect --unit=stark-card-migrate-plan --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py migrate --plan
 sudo systemd-run --wait --collect --unit=stark-card-migrate --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py migrate
+sudo chown -R stark-card:stark-card /var/www/stark-card/static
 sudo systemd-run --wait --collect --unit=stark-card-collectstatic --property=User=stark-card --property=WorkingDirectory=/opt/stark-card/current/stark_backend --property=EnvironmentFile=/etc/stark-card/production.env /opt/stark-card/current/.venv/bin/python manage.py collectstatic --noinput
 sudo chown -R root:stark-card /var/www/stark-card/static
 sudo chmod -R u=rwX,g=rX,o= /var/www/stark-card/static
