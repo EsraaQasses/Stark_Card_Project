@@ -32,9 +32,8 @@ def _get_audit_logger():
     if audit_logger.handlers:
         return audit_logger
 
-    log_path = os.getenv("PENDING_PURCHASE_LOG_FILE")
-    if not log_path:
-        log_path = os.path.join(str(settings.BASE_DIR), "pending_purchases.log")
+    log_path = settings.PENDING_PURCHASE_LOG_FILE
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
 
     audit_logger.setLevel(logging.INFO)
     handler = logging.FileHandler(log_path)

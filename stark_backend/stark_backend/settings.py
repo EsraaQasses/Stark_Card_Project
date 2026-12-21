@@ -289,13 +289,6 @@ TIME_ZONE = 'Asia/Damascus'
 USE_I18N = True
 USE_TZ = True
 
-print("Stark Backend Settings Loaded - DEBUG:", DEBUG)
-print("DJANGO_ENV:", DJANGO_ENV)
-print("Email configured for:", env_value('EMAIL_HOST_USER', default='Not set'))
-print("Admin Security: 3-Step Login Enabled")
-print("Allowed Hosts:", ALLOWED_HOSTS)
-print("Email Backend:", env_value('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend'))
-print("SMTP Server:", env_value('EMAIL_HOST', default='smtp.gmail.com'), ":", env_value('EMAIL_PORT', default='587'))
 
 # =============================================================================
 # EMAIL CONFIGURATION
@@ -410,17 +403,27 @@ MEDIA_BASE_URL = env_value('MEDIA_BASE_URL', default=None)
 PRODUCT_IMAGE_PLACEHOLDER_URL = env_value(
     'PRODUCT_IMAGE_PLACEHOLDER_URL', default='/media/placeholders/product-placeholder.svg'
 )
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+def filesystem_path(name, default):
+    raw = os.getenv(name)
+    value = default if raw is None else raw.strip()
+    if not value:
+        if DJANGO_ENV in {"staging", "production"}:
+            raise ImproperlyConfigured(f"{name} must not be empty in {DJANGO_ENV}.")
+        value = default
+    if DJANGO_ENV in {"staging", "production"} and not os.path.isabs(value):
+        raise ImproperlyConfigured(f"{name} must be an absolute path in {DJANGO_ENV}.")
+    return os.path.abspath(value)
+
+
+MEDIA_ROOT = filesystem_path('MEDIA_ROOT', os.path.join(BASE_DIR, 'media'))
 
 # Static files configuration (if not set)
 STATIC_URL = '/static/'
-STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+STATIC_ROOT = filesystem_path('STATIC_ROOT', os.path.join(BASE_DIR, 'staticfiles'))
+PENDING_PURCHASE_LOG_FILE = filesystem_path(
+    'PENDING_PURCHASE_LOG_FILE', os.path.join(BASE_DIR, 'pending_purchases.log'),
+)
 
-# Create directories if they don't exist
-os.makedirs(MEDIA_ROOT, exist_ok=True)
-os.makedirs(STATIC_ROOT, exist_ok=True)
-
-print("Media and Static configuration loaded")
 
 # =============================================================================
 # AUTH/FRONTEND CONFIG
