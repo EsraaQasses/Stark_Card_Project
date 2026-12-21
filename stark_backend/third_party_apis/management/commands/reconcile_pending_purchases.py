@@ -26,10 +26,11 @@ class Command(BaseCommand):
 
             try:
                 result = _poll_pending_purchases_once()
-                if isinstance(result, dict) and result.get("failed", 0):
+                if isinstance(result, dict) and (result.get("failed", 0) or result.get("unknown", 0)):
                     raise CommandError(
                         "Pending purchase reconciliation completed with "
-                        f"{result['failed']} provider or data errors."
+                        f"{result.get('failed', 0)} provider or data errors and "
+                        f"{result.get('unknown', 0)} unresolved provider statuses."
                     )
                 self.stdout.write("Pending purchase reconciliation completed.")
             finally:

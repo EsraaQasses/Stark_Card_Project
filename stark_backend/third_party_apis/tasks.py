@@ -90,6 +90,7 @@ def _poll_pending_purchases_once():
     updated = 0
     failed = 0
     unknown = 0
+    pending = 0
     for api_tx in pending_qs:
         checked += 1
         external_order_id = api_tx.external_transaction_id
@@ -122,7 +123,7 @@ def _poll_pending_purchases_once():
                     api_tx.api_config.provider,
                     external_order_id,
                 )
-            else:
+            elif status in {"approved", "rejected"}:
                 updated += 1
                 audit_logger.info(
                     "tx=%s provider=%s external=%s status=%s raw=%s",
@@ -131,6 +132,22 @@ def _poll_pending_purchases_once():
                     external_order_id,
                     status,
                     result.get("raw_status"),
+                )
+            elif status == "pending":
+                pending += 1
+                audit_logger.info(
+                    "tx=%s provider=%s external=%s status=pending",
+                    api_tx.internal_transaction_id,
+                    api_tx.api_config.provider,
+                    external_order_id,
+                )
+            else:
+                unknown += 1
+                audit_logger.warning(
+                    "tx=%s provider=%s external=%s status=unrecognized_normalized_status",
+                    api_tx.internal_transaction_id,
+                    api_tx.api_config.provider,
+                    external_order_id,
                 )
         else:
             failed += 1
@@ -143,13 +160,20 @@ def _poll_pending_purchases_once():
             )
 
     audit_logger.info(
-        "poll_done checked=%s updated=%s failed=%s unknown=%s",
+        "poll_done checked=%s updated=%s pending=%s failed=%s unknown=%s",
         checked,
         updated,
+        pending,
         failed,
         unknown,
     )
-    return {"checked": checked, "updated": updated, "failed": failed, "unknown": unknown}
+    return {
+        "checked": checked,
+        "updated": updated,
+        "pending": pending,
+        "failed": failed,
+        "unknown": unknown,
+    }
 
 
 def notify_purchase_completed(transaction_id: int, success: bool, error_msg: str = None):
