@@ -1,5 +1,7 @@
 """Local filesystem delivery. No URL tokens, public directory aliases or blanket staff access."""
+import hashlib
 import os
+from io import BytesIO
 import stat
 from pathlib import Path
 
@@ -122,6 +124,39 @@ def _image_type(filename, head):
     raise Http404
 
 
+# Three pre-migration image payloads have misleading extensions. Only accept
+# reviewed bytes under the matching folder and extension, after authorization.
+_LEGACY_IMAGES = {
+    ("products", "png"): (b"\xff\xd8\xff", "image/jpeg", {
+        "c597faffa37ad916b85f89ca9cc9a904ce87838c16b39f33c4792f75a5a6e3cc",
+        "70112827d1222c002bd0fa3fe72ddb3a8b962b9730d5093fd9e7d1bf68ad8930",
+    }),
+    ("payment_methods", "ico"): (b"\x89PNG\r\n\x1a\n", "image/png", {
+        "adf8a49c3ecad9c95593d0f3a1ce86702dcf82696a2b83f3a19f492049b44d64",
+    }),
+}
+
+
+def _image_response(parts, stream):
+    head = stream.read(12)
+    stream.seek(0)
+    try:
+        mime = _image_type(parts[-1], head)
+    except Http404:
+        key = (parts[0], parts[-1].rpartition(".")[2].lower())
+        rule = _LEGACY_IMAGES.get(key)
+        if not rule or not head.startswith(rule[0]):
+            raise
+        # Serve precisely the checked bytes. Bound work for unknown uploads.
+        with stream:
+            payload = stream.read(1048577)
+        if len(payload) > 1048576 or hashlib.sha256(payload).hexdigest() not in rule[2]:
+            raise
+        mime = rule[1]
+        stream = BytesIO(payload)
+    return FileResponse(stream, filename=parts[-1], content_type=mime)
+
+
 class ImageNegotiation(DefaultContentNegotiation):
     def select_renderer(self, request, renderers, format_suffix=None):
         # FileResponse streams binary content. JSON is used only for errors/metadata.
@@ -170,9 +205,7 @@ class AuthorizedMediaView(APIView):
         except (OSError, ValueError):
             raise Http404 from None
         try:
-            mime = _image_type(parts[-1], stream.read(12))
-            stream.seek(0)
-            return FileResponse(stream, filename=parts[-1], content_type=mime)
+            return _image_response(parts, stream)
         except BaseException:
             stream.close()
             raise

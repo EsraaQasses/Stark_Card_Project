@@ -226,3 +226,47 @@ class MediaDeliveryTests(TestCase):
     def test_unreferenced_public_upload(self):
         self.write("products/unpublished.png")
         self.request_file("products/unpublished.png", None, 404)
+
+    def test_pinned_legacy_product_and_changed_content(self):
+        import hashlib
+        from unittest.mock import patch
+        from system.media_views import _LEGACY_IMAGES
+
+        name = "products/legacy.png"
+        section = Section.objects.create(name_en="legacy", name_ar="اختبار")
+        Product.objects.bulk_create([Product(section=section, base_price=1, name_en="legacy",
+                                             name_ar="اختبار", image=name)])
+        file = self.write(name, "JPEG")
+        data = file.read_bytes()
+        self.request_file(name, None, 404)
+        key = ("products", "png")
+        with patch.dict(_LEGACY_IMAGES, {key: (*_LEGACY_IMAGES[key][:2], {hashlib.sha256(data).hexdigest()})}):
+            response = self.api.get("/media/" + name, secure=True)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Content-Type"], "image/jpeg")
+            self.assertEqual(b"".join(response.streaming_content), data)
+            (self.root / "receipts/one.png").write_bytes(data)
+            self.request_file("receipts/one.png", self.owner, 404)
+            file.write_bytes(data + b"changed")
+            self.request_file(name, None, 404)
+
+    def test_pinned_legacy_payment_still_requires_authorization(self):
+        import hashlib
+        from unittest.mock import patch
+        from system.media_views import _LEGACY_IMAGES
+
+        name = "payment_methods/legacy.ico"
+        PaymentMethod.objects.filter(pk=self.method.pk).update(icon_url=name)
+        data = self.write(name, "PNG").read_bytes()
+        self.request_file(name, self.owner, 404)
+        key = ("payment_methods", "ico")
+        with patch.dict(_LEGACY_IMAGES, {key: (*_LEGACY_IMAGES[key][:2], {hashlib.sha256(data).hexdigest()})}):
+            self.request_file(name, None, 401)
+            self.api.force_authenticate(user=self.owner)
+            response = self.api.get("/media/" + name, secure=True)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Content-Type"], "image/png")
+            self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(b"".join(response.streaming_content), data)
+            PaymentMethod.objects.filter(pk=self.method.pk).update(is_active=False)
+            self.request_file(name, self.owner, 404)
