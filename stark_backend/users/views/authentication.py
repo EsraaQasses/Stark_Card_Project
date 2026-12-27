@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 import random
 import secrets
 from datetime import timedelta
@@ -19,7 +21,7 @@ from ..serializers import (
     UserProfileSerializer, UserSerializer, RegisterSerializer,
     VerifyOTPSerializer, UserLoginSerializer, AdminLoginSerializer,
     AdminStep1LoginSerializer, AdminStep2LoginSerializer, AdminStep3LoginSerializer,
-    UserLoginOTPSerializer
+    UserLoginOTPSerializer, VerifyEmailResponseSerializer,
 )
 from ..models import OTPCode, User, UserLoginSession
 from ..permissions import IsAdminUser
@@ -203,6 +205,7 @@ class AdminLoginView(generics.GenericAPIView):
 class LogoutView(APIView):
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         refresh_token = request.data.get("refresh")
 
@@ -219,6 +222,7 @@ class LogoutView(APIView):
 
 
 # -------------------- Email Verification --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([OTPRequestThrottle])
@@ -269,6 +273,7 @@ def verify_email(request):
 
 # -------------------- Email Verification View (Token-based) --------------------
 class VerifyEmailView(generics.GenericAPIView):
+    serializer_class = VerifyEmailResponseSerializer
     permission_classes = [AllowAny]
 
     def get(self, request):
@@ -281,6 +286,7 @@ class VerifyEmailView(generics.GenericAPIView):
 
 
 # -------------------- Resend OTP --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([OTPRequestThrottle])

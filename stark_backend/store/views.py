@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.pagination import PageNumberPagination
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, IntegerField, Prefetch, Q, Value
 from django.db import transaction
 from decimal import Decimal, InvalidOperation
 import time
@@ -23,7 +23,12 @@ from .serializers import (
     ProductCreateUpdateSerializer,
     ProductRequirementSerializer,
     FavoriteSerializer,
+    FavoriteProductActionSerializer,
+    FavoriteAddResponseSerializer,
+    FavoriteRemoveResponseSerializer,
+    FavoriteToggleResponseSerializer,
     PurchaseSerializer,
+    PurchaseHistoryResponseSerializer,
     UserPurchaseListSerializer,
     StoreProductSerializer,
     StoreProductCreateSerializer,
@@ -38,7 +43,7 @@ from store.services.currency_service import CurrencyService
 from store.services.price_service import PriceService
 from wallets.rate_quotes import ExchangeRateQuoteService
 from third_party_apis.utils.connectors import ConnectorFactory
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, OpenApiTypes, extend_schema
 
 logger = logging.getLogger(__name__)
 
@@ -662,6 +667,22 @@ class UserProductListView(viewsets.ReadOnlyModelViewSet):
                     to_attr='current_user_favorites',
                 )
             )
+            user = self.request.user
+            category = getattr(user, "category", None)
+            if (getattr(user, "role", None) != "admin"
+                    and not getattr(user, "is_staff", False)
+                    and not getattr(user, "is_superuser", False)):
+                if category is None or not category.is_active:
+                    from users.models import CustomerCategory
+                    category = CustomerCategory.objects.filter(is_default=True, is_active=True).first()
+                from store.models import ProductCategoryProfit
+                overrides = ProductCategoryProfit.objects.none() if category is None else ProductCategoryProfit.objects.filter(customer_category_id=category.pk)
+                queryset = queryset.prefetch_related(Prefetch(
+                    "category_profit_rates", queryset=overrides,
+                    to_attr="_pricing_category_profit_rates",
+                ))
+                # Identity guards the request-scoped prefetch if an instance is reused.
+                queryset = queryset.annotate(_pricing_category_id=Value(getattr(category, "pk", None), output_field=IntegerField()))
         queryset = queryset.order_by('name_en')
         
         # Apply filters
@@ -1339,6 +1360,7 @@ class FavoriteViewSet(viewsets.ViewSet):
     """
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=FavoriteSerializer(many=True))
     def list(self, request):
         """Get all favorites for the current user."""
         favorites = Favorite.objects.filter(
@@ -1351,6 +1373,7 @@ class FavoriteViewSet(viewsets.ViewSet):
         serializer = FavoriteSerializer(favorites, many=True)
         return Response(serializer.data)
 
+    @extend_schema(request=FavoriteProductActionSerializer, responses=FavoriteAddResponseSerializer)
     @action(detail=False, methods=["post"])
     def add(self, request):
         """Add a product to favorites."""
@@ -1391,6 +1414,7 @@ class FavoriteViewSet(viewsets.ViewSet):
             status=status.HTTP_201_CREATED
         )
 
+    @extend_schema(request=FavoriteProductActionSerializer, responses=FavoriteRemoveResponseSerializer)
     @action(detail=False, methods=["post"])
     def remove(self, request):
         """Remove a product from favorites."""
@@ -1420,6 +1444,7 @@ class FavoriteViewSet(viewsets.ViewSet):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+    @extend_schema(request=FavoriteProductActionSerializer, responses=FavoriteToggleResponseSerializer)
     @action(detail=False, methods=["post"])
     def toggle(self, request):
         """Toggle favorite status for a product."""
@@ -1470,7 +1495,9 @@ class PurchaseViewSet(viewsets.ViewSet):
     Viewset for handling product purchases.
     """
     permission_classes = [IsAuthenticated]
+    serializer_class = UserPurchaseListSerializer
 
+    @extend_schema(responses=PurchaseHistoryResponseSerializer)
     def list(self, request):
         """List the current user's purchase transactions."""
         try:
@@ -1555,6 +1582,7 @@ class PurchaseViewSet(viewsets.ViewSet):
             status=status.HTTP_200_OK,
         )
     
+    @extend_schema(request=PurchaseSerializer, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'])
     def purchase(self, request):
         """Process a product purchase."""

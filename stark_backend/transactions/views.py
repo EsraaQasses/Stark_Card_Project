@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 # transactions/views.py - FIXED VERSION
 from django.db import transaction as db_transaction
 from rest_framework.views import APIView
@@ -614,6 +616,7 @@ class FinancialSummaryView(APIView):
             for row in rows
         ]
 
+    @extend_schema(responses=JSON_OBJECT_OR_ARRAY, request=None)
     def get(self, request):
         if getattr(request.user, 'role', None) != 'admin' and not request.user.is_superuser:
             return Response({'detail': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
@@ -755,6 +758,7 @@ class FinancialSummaryView(APIView):
 class AgentFinancialSummaryView(FinancialSummaryView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT_OR_ARRAY, request=None)
     def get(self, request):
         if getattr(request.user, 'role', None) != 'agent':
             return Response({'detail': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
@@ -860,6 +864,7 @@ class AgentFinancialSummaryView(FinancialSummaryView):
 class ApproveTransactionView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request, pk):
         transaction_obj = Transaction.objects.get(pk=pk)
 
@@ -960,6 +965,7 @@ class TransactionViewSet(viewsets.ModelViewSet):
 class TransferLookupView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def get(self, request):
         phone = request.query_params.get("phone") or request.data.get("phone")
         recipient_id = request.query_params.get("recipient_id") or request.data.get("recipient_id")
@@ -1005,6 +1011,7 @@ class TransferLookupView(APIView):
 class TransferCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         user = request.user
 

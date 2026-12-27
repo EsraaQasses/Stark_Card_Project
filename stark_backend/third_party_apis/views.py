@@ -317,8 +317,11 @@ class APITransactionViewSet(viewsets.ReadOnlyModelViewSet):
     """ViewSet for viewing API transactions"""
     permission_classes = [IsAuthenticated]
     serializer_class = APITransactionSerializer
+    queryset = APITransaction.objects.none()
     
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset
         user = self.request.user
         
         if user.role == "admin":

@@ -1,4 +1,7 @@
 # transactions/serializers.py - CLEANED UP VERSION
+from datetime import datetime
+from decimal import Decimal
+
 from rest_framework import serializers
 from .models import Transaction
 from wallets.models import Wallet
@@ -42,29 +45,29 @@ class TransactionSerializer(serializers.ModelSerializer):
         self._commission_source_cache = {}
         self._commission_source_by_id = {}
 
-    def get_amount(self, obj):
+    def get_amount(self, obj) -> Decimal | None:
         return abs(obj.amount) if obj.amount is not None else obj.amount
 
-    def get_sender_name(self, obj):
+    def get_sender_name(self, obj) -> str | None:
         sender = obj.related_transaction.user if obj.amount > 0 and obj.related_transaction else obj.user
         if not sender:
             return None
         return getattr(sender, "full_name", None) or getattr(sender, "name", None)
 
-    def get_recipient_name(self, obj):
+    def get_recipient_name(self, obj) -> str | None:
         if obj.recipient:
             return getattr(obj.recipient, "full_name", None) or getattr(obj.recipient, "name", None)
         return None
 
-    def get_recipient_phone(self, obj):
+    def get_recipient_phone(self, obj) -> str | None:
         if obj.recipient:
             return getattr(obj.recipient, "phone", None)
         return None
 
-    def get_direction(self, obj):
+    def get_direction(self, obj) -> str:
         return "in" if obj.amount > 0 else "out"
 
-    def get_wallet_currency(self, obj):
+    def get_wallet_currency(self, obj) -> str | None:
         try:
             return obj.wallet.currency if obj.wallet else None
         except Exception:
@@ -90,21 +93,21 @@ class TransactionSerializer(serializers.ModelSerializer):
             self._commission_source_cache[obj.pk] = None
             return None
 
-    def get_commission_source_tx_id(self, obj):
+    def get_commission_source_tx_id(self, obj) -> int | None:
         tx = self._get_commission_source_tx(obj)
         return tx.id if tx else None
 
-    def get_commission_source_user_name(self, obj):
+    def get_commission_source_user_name(self, obj) -> str | None:
         tx = self._get_commission_source_tx(obj)
         if not tx or not tx.user:
             return None
         return getattr(tx.user, "full_name", None) or getattr(tx.user, "name", None)
 
-    def get_commission_source_note(self, obj):
+    def get_commission_source_note(self, obj) -> str | None:
         tx = self._get_commission_source_tx(obj)
         return tx.note if tx else None
 
-    def get_commission_source_product_name(self, obj):
+    def get_commission_source_product_name(self, obj) -> str | None:
         tx = self._get_commission_source_tx(obj)
         if not tx or not tx.note:
             return None
@@ -117,7 +120,7 @@ class TransactionSerializer(serializers.ModelSerializer):
             return m.group(1).strip()
         return None
 
-    def get_commission_source_created_at(self, obj):
+    def get_commission_source_created_at(self, obj) -> datetime | None:
         tx = self._get_commission_source_tx(obj)
         return tx.created_at if tx else None
 

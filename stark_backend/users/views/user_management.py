@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 from django.db.models import Prefetch
 from rest_framework import generics, status
 from rest_framework.authentication import TokenAuthentication, SessionAuthentication
@@ -47,6 +49,7 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
 
 
 
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_my_account(request):
@@ -62,6 +65,7 @@ def delete_my_account(request):
 
 
 # -------------------- List All Users (Optimized) --------------------
+@extend_schema(responses=JSON_OBJECT_ARRAY, request=None)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def user_list(request):
@@ -86,6 +90,7 @@ def user_list(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 # -------------------- Simple User List --------------------
+@extend_schema(responses=JSON_OBJECT_ARRAY, request=None)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def simple_user_list(request):

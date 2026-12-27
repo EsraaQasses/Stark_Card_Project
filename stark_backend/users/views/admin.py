@@ -1,9 +1,11 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
 # users/views/admin.py - UPDATED WITH PROPER IMPORTS
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework import status
+from rest_framework import status, serializers
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from drf_spectacular.utils import extend_schema, inline_serializer
 import logging
 
 # Import ValidationError
@@ -21,6 +23,7 @@ from ..services.role_service import RoleService
 logger = logging.getLogger(__name__)
 
 # -------------------- Ban User --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def ban_user(request, user_id):
@@ -52,6 +55,7 @@ def ban_user(request, user_id):
 
 
 # -------------------- Unban User --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def unban_user(request, user_id):
@@ -79,6 +83,7 @@ def unban_user(request, user_id):
 
 
 # -------------------- Make User Agent --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def make_user_agent(request, user_id):
@@ -112,6 +117,7 @@ def make_user_agent(request, user_id):
 
 
 # -------------------- Make User Admin --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def make_user_admin(request, user_id):
@@ -161,6 +167,27 @@ def make_user_admin(request, user_id):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 # -------------------- List Admin Users --------------------
+@extend_schema(
+    operation_id="users_admin_users_list",
+    responses=inline_serializer(
+        name="AdminUserSummary",
+        many=True,
+        fields={
+            "id": serializers.IntegerField(),
+            "name": serializers.CharField(),
+            "full_name": serializers.CharField(allow_blank=True),
+            "email": serializers.EmailField(allow_null=True),
+            "phone": serializers.CharField(allow_null=True),
+            "is_active": serializers.BooleanField(),
+            "is_superuser": serializers.BooleanField(),
+            "date_joined": serializers.DateTimeField(),
+            "last_login": serializers.DateTimeField(allow_null=True),
+            "has_second_password": serializers.BooleanField(),
+            "second_password_set_at": serializers.DateTimeField(allow_null=True),
+            "category": serializers.CharField(),
+        },
+    ),
+)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def list_admin_users(request):
@@ -196,6 +223,51 @@ def list_admin_users(request):
 
 
 # -------------------- Admin User Details --------------------
+@extend_schema(
+    operation_id="users_admin_user_detail",
+    responses=inline_serializer(
+        name="AdminUserDetail",
+        fields={
+            "id": serializers.IntegerField(),
+            "name": serializers.CharField(),
+            "full_name": serializers.CharField(allow_blank=True),
+            "email": serializers.EmailField(allow_null=True),
+            "phone": serializers.CharField(allow_null=True),
+            "is_active": serializers.BooleanField(),
+            "is_superuser": serializers.BooleanField(),
+            "is_staff": serializers.BooleanField(),
+            "date_joined": serializers.DateTimeField(),
+            "last_login": serializers.DateTimeField(allow_null=True),
+            "category": inline_serializer(
+                name="AdminUserCategory",
+                fields={
+                    "id": serializers.IntegerField(allow_null=True),
+                    "name": serializers.CharField(allow_null=True),
+                    "display_name": serializers.CharField(),
+                    "profit_percentage": serializers.FloatField(),
+                    "assigned_at": serializers.DateTimeField(allow_null=True),
+                    "assigned_by": serializers.CharField(allow_null=True),
+                    "notes": serializers.CharField(allow_null=True, allow_blank=True),
+                },
+            ),
+            "security": inline_serializer(
+                name="AdminUserSecurity",
+                fields={
+                    "has_second_password": serializers.BooleanField(),
+                    "second_password_set_at": serializers.DateTimeField(allow_null=True),
+                    "security_created_at": serializers.DateTimeField(allow_null=True),
+                },
+            ),
+            "permissions": inline_serializer(
+                name="AdminUserPermissions",
+                fields={
+                    "groups": serializers.ListField(child=serializers.CharField()),
+                    "user_permissions": serializers.ListField(child=serializers.CharField()),
+                },
+            ),
+        },
+    ),
+)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def admin_user_detail(request, user_id):
@@ -245,6 +317,7 @@ def admin_user_detail(request, user_id):
 
 
 # -------------------- Remove Admin Role --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def remove_admin_role(request, user_id):
@@ -300,6 +373,7 @@ def remove_admin_role(request, user_id):
 
 
 # -------------------- Promote to Sub-Admin --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def promote_to_sub_admin(request, user_id):
@@ -332,6 +406,7 @@ def promote_to_sub_admin(request, user_id):
 
 
 # -------------------- Delete User (Admin Only) --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['DELETE'])
 @permission_classes([IsAdminUser])
 def delete_user(request, user_id):
@@ -364,6 +439,7 @@ def delete_user(request, user_id):
 
 
 # -------------------- List Banned Users --------------------
+@extend_schema(responses=JSON_OBJECT_ARRAY, request=None)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def list_users(request):
@@ -378,6 +454,7 @@ def list_users(request):
 
 
 # -------------------- User Statistics --------------------
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def user_stats(request):

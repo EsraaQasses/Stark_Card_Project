@@ -1,3 +1,4 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
 # wallets/views.py - OPTIMIZED FIXED VERSION (~350 lines)
 from decimal import Decimal, InvalidOperation
 from rest_framework.views import APIView
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 class WalletView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request):
         """Get wallet information for authenticated user"""
         try:
@@ -105,6 +107,7 @@ class WalletView(APIView):
 class ExchangeRateView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request):
         """Get current exchange rate"""
         try:
@@ -133,6 +136,7 @@ class ExchangeRateView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def put(self, request):
         """Update exchange rate (admin only)"""
         try:
@@ -249,6 +253,7 @@ class ExchangeRateQuoteActivateView(APIView):
 class WalletCurrencyView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(operation_id="wallet_currency_retrieve", responses=JSON_OBJECT, request=None)
     def get(self, request, currency):
         """Get wallet information for a specific currency (USD or SYP)"""
         try:
@@ -286,6 +291,7 @@ class WalletCurrencyView(APIView):
 class AdminWalletsSummaryView(APIView):
     permission_classes = [IsAdminUser]
     
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request):
         """Admin view for all wallets summary"""
         try:
@@ -322,6 +328,7 @@ class AdminWalletsSummaryView(APIView):
 class WalletTransactionsView(APIView):
     permission_classes = [IsAuthenticated]
     
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request):
         """Get recent transactions for user's wallet"""
         try:
@@ -379,6 +386,7 @@ class WalletDepositView(APIView):
     """For shipping integration - users can deposit via shipping payments"""
     permission_classes = [IsAuthenticated]
     
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         """Initiate a deposit (used by shipping app)"""
         try:
@@ -432,6 +440,7 @@ class WalletDepositView(APIView):
 class WalletWithdrawView(APIView):
     permission_classes = [IsAuthenticated]
     
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         """Initiate a withdrawal"""
         try:
@@ -489,6 +498,7 @@ class WalletWithdrawView(APIView):
             )
 
 
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(["PUT"])
 @permission_classes([IsAuthenticated])
 def change_user_currency(request):
@@ -522,6 +532,7 @@ def change_user_currency(request):
         )
 
 
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(["GET"])
 @permission_classes([IsAdminUser])
 def wallet_quick_stats(request):

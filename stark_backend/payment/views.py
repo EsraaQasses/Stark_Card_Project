@@ -17,7 +17,8 @@ from finance.conversion import CurrencyConversionService, RateSide
 from system.models import Notification
 from .serializers import (
     PaymentSerializer, PaymentCreateSerializer, 
-    PaymentStatusUpdateSerializer, PaymentConfigSerializer
+    PaymentStatusUpdateSerializer, PaymentConfigSerializer,
+    WalletPaymentBalanceSerializer,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,8 +45,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
     Payment API endpoints
     """
     permission_classes = [IsAuthenticated]
+    queryset = Payment.objects.none()
     
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset
         user = self.request.user
         
         if user.role == 'admin':
@@ -398,6 +402,7 @@ class WalletPaymentView(viewsets.GenericViewSet):
     Wallet-based payment endpoints
     """
     permission_classes = [IsAuthenticated]
+    serializer_class = WalletPaymentBalanceSerializer
     @action(detail=False, methods=['get'])
     def balance(self, request):
         """

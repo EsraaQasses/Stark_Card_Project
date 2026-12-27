@@ -24,6 +24,7 @@ class PaymentMethodSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = PaymentMethod
+        ref_name = "ConfiguredPaymentMethod"
         fields = [
             "id", "title", "name", "icon_url", "qr_image", "instruction_image", "currency", "description", "account_details",
             "instructions", "note",

@@ -3,7 +3,7 @@ from threading import Barrier
 from unittest.mock import patch
 from unittest import SkipTest
 
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -36,7 +36,9 @@ class PasswordConcurrencyTests(TransactionTestCase):
                 barrier.wait(timeout=10)
                 return APIClient().post(endpoint, payload, format="json")
             finally:
-                close_old_connections()
+                # Worker-thread connections are not closed by the main test
+                # connection teardown, and DB_CONN_MAX_AGE may keep them alive.
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=len(payloads)) as pool:
             return list(pool.map(submit, payloads))

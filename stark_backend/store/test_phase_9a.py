@@ -1,4 +1,6 @@
 from decimal import Decimal
+import statistics
+import time
 
 from django.db import connection
 from django.test import TestCase
@@ -73,3 +75,37 @@ class ProductReadQueryOptimizationTests(TestCase):
         self.assertEqual(len(response.data), 3)
         self.assertIn("price_info", response.data[0])
         self.assertIn("requirements", response.data[0])
+
+    def test_product_list_query_benchmark_sizes(self):
+        fixtures = 0
+        for target in (1, 8, 50, 100):
+            self._create_products(target - fixtures)
+            fixtures = target
+            paged_runs, unpaged_runs = [], []
+            for _ in range(5):
+                pages, ids = [], []
+                for page in (1, 2) if target == 100 else (1,):
+                    params = {"page_size": 50, "page": page} if target > 1 else {"page_size": 50}
+                    started = time.perf_counter()
+                    with CaptureQueriesContext(connection) as queries:
+                        response = self.client.get("/api/store/user/products/", params)
+                    elapsed = time.perf_counter() - started
+                    self.assertEqual(response.status_code, 200)
+                    rows = response.data["results"]
+                    ids.extend(item["id"] for item in rows)
+                    pages.append((len(rows), len(queries), elapsed))
+                    self.assertTrue(all(Decimal(str(item["price_info"]["user_final_prices"]["USD"])) == Decimal("2.2") for item in rows))
+                self.assertEqual(len(ids), target)
+                self.assertEqual(len(set(ids)), target)
+                paged_runs.append(pages)
+                started = time.perf_counter()
+                with CaptureQueriesContext(connection) as queries:
+                    response = self.client.get("/api/store/user/products/")
+                unpaged_runs.append((len(response.data), len(queries), time.perf_counter() - started))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(len(response.data), target)
+                self.assertTrue(all(Decimal(str(item["price_info"]["user_final_prices"]["USD"])) == Decimal("2.2") for item in response.data))
+            paged = [(sum(page[i] for page in run), sum(page[1] for page in run)) for run in paged_runs for i in (0,)]
+            print("PAGED_PRODUCT_BENCHMARK", target, paged[-1][1], statistics.median(run[0][2] for run in paged_runs), flush=True)
+            print("UNPAGED_PRODUCT_BENCHMARK", target, unpaged_runs[-1][0], statistics.median(run[1] for run in unpaged_runs), statistics.median(run[2] for run in unpaged_runs), flush=True)
+

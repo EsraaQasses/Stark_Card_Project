@@ -1,10 +1,10 @@
 from django.contrib import admin
 from django.urls import path, include
-from django.conf import settings
-from django.conf.urls.static import static
+from system.media_views import AuthorizedMediaView
 from drf_spectacular.views import SpectacularAPIView
 
 urlpatterns = [
+    path('media/<path:media_path>', AuthorizedMediaView.as_view(), name='stark-media'),
     path('admin/', admin.site.urls),
     path('api/users/', include('users.urls')),
     path("api/wallets/", include("wallets.urls")),
@@ -22,6 +22,3 @@ urlpatterns = [
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
 
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

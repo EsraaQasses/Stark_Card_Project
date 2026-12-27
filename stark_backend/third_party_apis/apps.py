@@ -18,11 +18,3 @@ class ThirdPartyApisConfig(AppConfig):
         except Exception as e:
             import logging
             logging.warning(f"Could not start background worker: {e}")
-
-        # Start pending purchase polling scheduler
-        try:
-            from .tasks import start_pending_purchase_scheduler
-            start_pending_purchase_scheduler()
-        except Exception as e:
-            import logging
-            logging.warning(f"Could not start pending purchase scheduler: {e}")

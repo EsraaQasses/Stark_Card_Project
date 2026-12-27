@@ -14,6 +14,7 @@ import logging
 import re
 from decimal import Decimal
 from django.conf import settings
+from drf_spectacular.utils import extend_schema_field
 
 logger = logging.getLogger(__name__)
 
@@ -61,16 +62,16 @@ class ProductImageMetadataMixin(serializers.Serializer):
             cache[key] = ProductImageResolver.resolve(obj, self.context.get("request"))
         return cache[key]
 
-    def get_image_url(self, obj):
+    def get_image_url(self, obj) -> str | None:
         return self._image_metadata(obj)["image_url"]
 
-    def get_image_source(self, obj):
+    def get_image_source(self, obj) -> str | None:
         return self._image_metadata(obj)["image_source"]
 
-    def get_image_available(self, obj):
+    def get_image_available(self, obj) -> bool:
         return self._image_metadata(obj)["image_available"]
 
-    def get_image_is_fallback(self, obj):
+    def get_image_is_fallback(self, obj) -> bool:
         return self._image_metadata(obj)["image_is_fallback"]
 
 
@@ -115,6 +116,7 @@ class SectionSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Section
+        ref_name = "StoreSection"
         fields = [
             "id", "name_en", "name_ar", "description", "image", 
             "father_section", "father_section_name", "subsections", 
@@ -123,7 +125,7 @@ class SectionSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['created_at', 'updated_at']
 
-    def get_subsections(self, obj):
+    def get_subsections(self, obj) -> list[dict]:
         """Get only active subsections"""
         subsections = getattr(obj, "active_subsections", None)
         if subsections is None:
@@ -134,14 +136,14 @@ class SectionSerializer(serializers.ModelSerializer):
             context=self.context
         ).data
 
-    def get_products_count(self, obj):
+    def get_products_count(self, obj) -> int:
         """Count of active products in this section"""
         annotated = getattr(obj, "active_products_count_optimized", None)
         if annotated is not None:
             return annotated
         return obj.products.filter(is_active=True).count()
 
-    def get_store_products_count(self, obj):
+    def get_store_products_count(self, obj) -> int:
         """Count of active store products in this section"""
         annotated = getattr(obj, "active_store_products_count_optimized", None)
         if annotated is not None:
@@ -159,7 +161,7 @@ class ProductRequirementSerializer(serializers.ModelSerializer):
         fields = ["id", "field_name", "field_type", "is_required", "placeholder", "order", "options"]
         read_only_fields = ["id"]
 
-    def get_options(self, obj):
+    def get_options(self, obj) -> list[str] | None:
         """Return select options as a list for frontend use."""
         return obj.get_options_list()
 
@@ -252,7 +254,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
         ]
         read_only_fields = ['created_at', 'updated_at']
 
-    def get_is_favorite(self, obj):
+    def get_is_favorite(self, obj) -> bool:
         """Check if current user has favorited this product"""
         request = self.context.get("request")
         if request and hasattr(request, 'user') and request.user.is_authenticated:
@@ -267,6 +269,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
             self._price_info_cache[obj.pk] = self.get_price_info(obj)
         return self._price_info_cache[obj.pk]
 
+    @extend_schema_field(serializers.JSONField())
     def get_price_info(self, obj):
         """Get comprehensive price information"""
         request = self.context.get('request')
@@ -285,7 +288,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
                 "exchange_rates": {"rate_available": False, "error_code": "FX_RATE_UNAVAILABLE"},
             }
 
-    def get_user_final_price(self, obj):
+    def get_user_final_price(self, obj) -> Decimal | float:
         """Get user's final price in product's base currency"""
         request = self.context.get('request')
         if request and request.user.is_authenticated:
@@ -299,6 +302,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
                 logger.error(f"Error getting user final price: {str(e)}")
         return obj.base_price
 
+    @extend_schema_field(serializers.JSONField(allow_null=True))
     def get_external_product_info(self, obj):
         """Get information about linked external product"""
         if obj.external_product:
@@ -318,7 +322,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
             }
         return None
 
-    def get_query_enabled(self, obj):
+    def get_query_enabled(self, obj) -> bool:
         """Expose inquiry flag for frontend query button."""
         external = obj.external_product
         if not external:
@@ -326,6 +330,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
         external_data = external.external_data or {}
         return normalize_inquiry_enabled(external_data)
 
+    @extend_schema_field(ExternalProductSerializer(many=True))
     def get_available_external_products(self, obj):
         """Get available external products for the selected API"""
         if obj.api_config:
@@ -336,6 +341,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
             return ExternalProductSerializer(external_products, many=True).data
         return []
 
+    @extend_schema_field(serializers.ListField(child=serializers.JSONField(), allow_null=True))
     def get_calculated_price_examples(self, obj):
         """Provide price calculation examples for amount-based products"""
         if obj.product_type != "amount_based":
@@ -377,6 +383,7 @@ class ProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
             logger.error(f"Error calculating price examples: {str(e)}")
             return []
 
+    @extend_schema_field(serializers.ListField(child=serializers.JSONField(), allow_null=True))
     def get_customization_data(self, obj):
         """Get customization options for customization-based products"""
         if obj.product_type != "customization_based":
@@ -607,7 +614,7 @@ class UserProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializ
         ]
         read_only_fields = fields
 
-    def get_is_favorite(self, obj):
+    def get_is_favorite(self, obj) -> bool:
         """Check if current user has favorited this product"""
         request = self.context.get("request")
         if request and hasattr(request, 'user') and request.user.is_authenticated:
@@ -622,6 +629,7 @@ class UserProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializ
             self._price_info_cache[obj.pk] = self.get_price_info(obj)
         return self._price_info_cache[obj.pk]
 
+    @extend_schema_field(serializers.JSONField())
     def get_price_info(self, obj):
         """Get comprehensive price information for users"""
         request = self.context.get('request')
@@ -656,7 +664,7 @@ class UserProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializ
                 "exchange_rates": {"rate_available": False, "error_code": "FX_RATE_UNAVAILABLE"},
             }
 
-    def get_user_final_price(self, obj):
+    def get_user_final_price(self, obj) -> Decimal | float:
         """Get user's final price in product's base currency"""
         request = self.context.get('request')
         if request and request.user.is_authenticated:
@@ -669,6 +677,7 @@ class UserProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializ
                 pass
         return obj.base_price
 
+    @extend_schema_field(serializers.ListField(child=serializers.JSONField(), allow_null=True))
     def get_calculated_price_examples(self, obj):
         """Provide price calculation examples for amount-based products"""
         if obj.product_type != "amount_based":
@@ -702,6 +711,7 @@ class UserProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializ
             logger.error(f"Error calculating price examples: {str(e)}")
             return []
 
+    @extend_schema_field(serializers.ListField(child=serializers.JSONField(), allow_null=True))
     def get_customization_data(self, obj):
         """Get customization options for customization-based products"""
         if obj.product_type != "customization_based":
@@ -728,7 +738,7 @@ class UserProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializ
             logger.error(f"Error getting customization data: {str(e)}")
             return []
 
-    def get_query_enabled(self, obj):
+    def get_query_enabled(self, obj) -> bool:
         """Expose inquiry flag for frontend query button."""
         external = obj.external_product
         if not external:
@@ -747,6 +757,29 @@ class FavoriteSerializer(serializers.ModelSerializer):
         model = Favorite
         fields = ["id", "product", "added_at"]
         read_only_fields = fields
+
+
+class FavoriteProductActionSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+
+
+class FavoriteAddResponseSerializer(serializers.Serializer):
+    message = serializers.CharField()
+    favorite_id = serializers.IntegerField(required=False)
+    product_id = serializers.IntegerField(required=False)
+    product_name = serializers.CharField(required=False)
+    error = serializers.CharField(required=False)
+
+
+class FavoriteRemoveResponseSerializer(serializers.Serializer):
+    message = serializers.CharField(required=False)
+    error = serializers.CharField(required=False)
+
+
+class FavoriteToggleResponseSerializer(serializers.Serializer):
+    message = serializers.CharField()
+    product_id = serializers.IntegerField()
+    is_favorite = serializers.BooleanField()
 
 
 # ==================== PURCHASE SERIALIZER ====================
@@ -931,7 +964,8 @@ class UserPurchaseListSerializer(serializers.ModelSerializer):
             "image_is_fallback",
         ]
 
-    def get_amount(self, obj):
+
+    def get_amount(self, obj) -> float | None:
         if obj.amount is None:
             return None
         try:
@@ -942,29 +976,29 @@ class UserPurchaseListSerializer(serializers.ModelSerializer):
             except Exception:
                 return None
 
-    def get_paid_amount(self, obj):
+    def get_paid_amount(self, obj) -> float | None:
         """Explicit paid amount for UI; same as abs(amount) with safe fallback."""
         return self.get_amount(obj)
 
-    def get_store_product_name(self, obj):
+    def get_store_product_name(self, obj) -> str | None:
         payment = getattr(obj, "payment", None)
         if payment and getattr(payment, "store_product", None):
             return payment.store_product.name
         return extract_purchase_product_name(obj.note)
 
-    def get_store_product_id(self, obj):
+    def get_store_product_id(self, obj) -> int | None:
         payment = getattr(obj, "payment", None)
         if payment and getattr(payment, "store_product_id", None):
             return payment.store_product_id
         return None
 
-    def get_user_inputs(self, obj):
+    def get_user_inputs(self, obj) -> dict:
         payment = getattr(obj, "payment", None)
         if payment and isinstance(getattr(payment, "user_inputs", None), dict):
             return payment.user_inputs
         return {}
 
-    def get_final_price(self, obj):
+    def get_final_price(self, obj) -> float | None:
         payment = getattr(obj, "payment", None)
         if payment and payment.final_price is not None:
             try:
@@ -981,40 +1015,40 @@ class UserPurchaseListSerializer(serializers.ModelSerializer):
             except Exception:
                 return None
 
-    def get_wallet_currency(self, obj):
+    def get_wallet_currency(self, obj) -> str | None:
         return obj.currency
 
-    def get_paid_currency(self, obj):
+    def get_paid_currency(self, obj) -> str | None:
         return obj.currency
 
-    def get_external_transaction_id(self, obj):
+    def get_external_transaction_id(self, obj) -> str | None:
         payment = getattr(obj, "payment", None)
         if payment and getattr(payment, "external_transaction_id", None):
             return payment.external_transaction_id
         return obj.external_reference or None
 
-    def get_payment_status(self, obj):
+    def get_payment_status(self, obj) -> str | None:
         payment = getattr(obj, "payment", None)
         if payment and getattr(payment, "status", None):
             return payment.status
         return None
 
-    def get_recipient_id(self, obj):
+    def get_recipient_id(self, obj) -> int | None:
         if obj.recipient:
             return obj.recipient.id
         return None
 
-    def get_recipient_name(self, obj):
+    def get_recipient_name(self, obj) -> str | None:
         if obj.recipient:
             return obj.recipient.name
         return None
 
-    def get_recipient_phone(self, obj):
+    def get_recipient_phone(self, obj) -> str | None:
         if obj.recipient:
             return obj.recipient.phone
         return None
 
-    def get_selected_option(self, obj):
+    def get_selected_option(self, obj) -> str | None:
         payment = getattr(obj, "payment", None)
         if payment and isinstance(getattr(payment, "user_inputs", None), dict):
             val = payment.user_inputs.get("selected_option")
@@ -1049,20 +1083,33 @@ class UserPurchaseListSerializer(serializers.ModelSerializer):
             return ProductImageResolver.resolve(payment.store_product, self.context.get("request"))
         return {"image_url": None, "image_source": "none", "image_available": False, "image_is_fallback": False}
 
-    def get_image_url(self, obj):
+    def get_image_url(self, obj) -> str | None:
         return self._image_snapshot(obj)["image_url"]
 
-    def get_image_source(self, obj):
+    def get_image_source(self, obj) -> str | None:
         return self._image_snapshot(obj)["image_source"]
 
-    def get_image_available(self, obj):
+    def get_image_available(self, obj) -> bool:
         return self._image_snapshot(obj)["image_available"]
 
-    def get_image_is_fallback(self, obj):
+    def get_image_is_fallback(self, obj) -> bool:
         return self._image_snapshot(obj)["image_is_fallback"]
 
 
 # ==================== STORE PRODUCT SERIALIZERS ====================
+
+class PurchasePaginationSerializer(serializers.Serializer):
+    page = serializers.IntegerField()
+    page_size = serializers.IntegerField()
+    total = serializers.IntegerField()
+    has_next = serializers.BooleanField()
+
+
+class PurchaseHistoryResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    results = UserPurchaseListSerializer(many=True)
+    pagination = PurchasePaginationSerializer()
+
 
 class StoreProductSerializer(ProductImageMetadataMixin, serializers.ModelSerializer):
     """Serializer for viewing store products"""
@@ -1095,6 +1142,7 @@ class StoreProductSerializer(ProductImageMetadataMixin, serializers.ModelSeriali
         ]
         read_only_fields = ["external_product", "external_product_info", "created_at", "updated_at"]
 
+    @extend_schema_field(serializers.JSONField(allow_null=True))
     def get_external_product_info(self, obj):
         """Get information about the linked external product"""
         if obj.external_product:
@@ -1118,7 +1166,7 @@ class StoreProductSerializer(ProductImageMetadataMixin, serializers.ModelSeriali
             }
         return None
 
-    def get_user_final_price(self, obj):
+    def get_user_final_price(self, obj) -> Decimal | float:
         """Calculate final price with user's category profit percentage"""
         request = self.context.get('request')
         if request and request.user.is_authenticated:
@@ -1133,6 +1181,7 @@ class StoreProductSerializer(ProductImageMetadataMixin, serializers.ModelSeriali
                 logger.error(f"Error calculating user final price: {str(e)}")
         return float(obj.price)
 
+    @extend_schema_field(serializers.JSONField())
     def get_price_info(self, obj):
         """Get comprehensive price information"""
         request = self.context.get('request')
@@ -1168,7 +1217,7 @@ class StoreProductSerializer(ProductImageMetadataMixin, serializers.ModelSeriali
                 "user_final_prices": None
             }
 
-    def get_query_enabled(self, obj):
+    def get_query_enabled(self, obj) -> bool:
         """Expose inquiry flag for store products."""
         return bool(getattr(obj, "query_enabled", False))
 

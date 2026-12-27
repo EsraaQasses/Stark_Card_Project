@@ -15,7 +15,7 @@ class UserQRCodeSerializer(serializers.ModelSerializer):
                  'qr_code_url', 'qr_data', 'created_at', 'updated_at']
         read_only_fields = ['id', 'created_at', 'updated_at']
 
-    def get_qr_code_url(self, obj):
+    def get_qr_code_url(self, obj) -> str | None:
         if obj.qr_code:
             return obj.qr_code.url
         return None

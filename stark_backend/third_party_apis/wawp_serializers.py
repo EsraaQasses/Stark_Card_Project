@@ -14,7 +14,7 @@ class WAWPConfigurationSerializer(serializers.ModelSerializer):
         fields = ["id", "instance_id", "is_active", "has_access_token", "access_token", "created_at", "updated_at"]
         read_only_fields = ["id", "has_access_token", "created_at", "updated_at"]
 
-    def get_has_access_token(self, obj):
+    def get_has_access_token(self, obj) -> bool:
         return bool(obj.encrypted_api_key)
 
     def validate_instance_id(self, value):

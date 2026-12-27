@@ -1,3 +1,4 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
 # agents/views.py - UPDATED VERSION
 from decimal import Decimal, ROUND_DOWN, getcontext
 from django.db import transaction as db_transaction
@@ -64,6 +65,7 @@ def serialize_cashout(tx: Transaction):
 class AgentListView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(responses=JSON_OBJECT_ARRAY, request=None)
     def get(self, request):
         # Preserve the legacy guarantee that promoted agents have profiles, but
         # create missing rows in one bounded operation instead of one lookup per
@@ -185,6 +187,7 @@ class AgentListView(APIView):
 class AgentConnectView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         requester = request.user
         target_user = requester
@@ -284,6 +287,7 @@ class AdminCashoutListView(APIView):
 class AgentDisconnectView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def post(self, request):
         user = request.user
         if getattr(user, "agent_id", None) is None:
@@ -390,6 +394,7 @@ class AgentCashoutView(APIView):
 class AgentCashoutApproveView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def post(self, request, transaction_id):
         agent = request.user
         if getattr(agent, "role", None) != "agent":
@@ -420,6 +425,7 @@ class AgentCashoutApproveView(APIView):
 class AgentCashoutCancelView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def post(self, request, transaction_id):
         user = request.user
         tx = Transaction.objects.select_related("wallet", "user", "recipient").get(
@@ -499,6 +505,7 @@ def get_agent_coverage_limit(agent_profile: AgentProfile, currency: str) -> Deci
 class AgentPurchaseView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         agent = request.user
         if getattr(agent, "role", None) != "agent":
@@ -690,6 +697,7 @@ class AgentPurchaseView(APIView):
 # --------------------------------------------------
 # دالة تنفيذ الموافقة أو الرفض من الوكيل
 # --------------------------------------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def agent_approve_payment_view(request, transaction_id):
@@ -761,6 +769,7 @@ def agent_approve_payment_view(request, transaction_id):
 
 # -------------------- ترقية المستخدم لوكيل --------------------
 # agents/views.py - Updated promote_to_agent function
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAuthenticated, IsAdminUser])
 def promote_to_agent(request, user_id):
@@ -803,6 +812,7 @@ def promote_to_agent(request, user_id):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 # -------------------- خفض الوكيل إلى مستخدم عادي --------------------
 # agents/views.py - Updated demote_to_user function
+@extend_schema(responses=JSON_OBJECT, request=None)
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def demote_to_user(request, user_id):
@@ -846,6 +856,7 @@ def demote_to_user(request, user_id):
 class AgentCommissionAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request, agent_id):
         """عرض عمولة الوكيل"""
         agent_profile = get_object_or_404(AgentProfile, user__id=agent_id)
@@ -854,6 +865,7 @@ class AgentCommissionAPIView(APIView):
             "commission_rate": agent_profile.commission_rate
         })
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request, agent_id):
         """إضافة أو تعديل العمولة"""
         agent_profile = get_object_or_404(AgentProfile, user__id=agent_id)
@@ -888,10 +900,12 @@ class AgentCommissionAPIView(APIView):
             "commission_rate": agent_profile.commission_rate
         }, status=status.HTTP_200_OK)
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def patch(self, request, agent_id):
         """تعديل العمولة فقط"""
         return self.post(request, agent_id)
 
+    @extend_schema(responses={200: JSON_OBJECT}, request=None)
     def delete(self, request, agent_id):
         """حذف العمولة (إعادتها إلى 0)"""
         agent_profile = get_object_or_404(AgentProfile, user__id=agent_id)
@@ -907,6 +921,7 @@ class AgentCommissionAPIView(APIView):
 class AgentCreditLimitAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request, agent_id):
         agent_profile = get_object_or_404(AgentProfile, user__id=agent_id)
         return Response({
@@ -915,6 +930,7 @@ class AgentCreditLimitAPIView(APIView):
             "coverage_limit_syp": agent_profile.coverage_limit_syp,
         })
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request, agent_id):
         agent_profile = get_object_or_404(AgentProfile, user__id=agent_id)
         limit_usd = request.data.get('coverage_limit_usd')
@@ -962,9 +978,11 @@ class AgentCreditLimitAPIView(APIView):
             "coverage_limit_syp": agent_profile.coverage_limit_syp,
         }, status=status.HTTP_200_OK)
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def patch(self, request, agent_id):
         return self.post(request, agent_id)
 
+    @extend_schema(responses={200: JSON_OBJECT}, request=None)
     def delete(self, request, agent_id):
         agent_profile = get_object_or_404(AgentProfile, user__id=agent_id)
         agent_profile.coverage_limit_usd = Decimal('0')
@@ -978,6 +996,7 @@ class AgentCreditLimitAPIView(APIView):
 # ------------------ Agent product assignments ------------------
 class AgentProductAssignmentAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsAdminUser]
+    serializer_class = AgentProductAssignmentSerializer
 
     def get(self, request):
         """عرض جميع التخصيصات"""
@@ -1079,6 +1098,7 @@ class AgentProductAssignmentAPIView(APIView):
 # ------------------ إضافة / حذف / عرض منطقة للوكيل ------------------
 class AgentRegionAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
+    serializer_class = AgentProfileRegionSerializer
 
     def get(self, request):
         """عرض جميع الوكلاء اللي عندهم منطقة فقط"""

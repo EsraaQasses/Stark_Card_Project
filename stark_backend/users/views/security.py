@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 # users/views/security.py - UPDATED AND FIXED VERSION
 import secrets
 import random
@@ -13,7 +15,7 @@ import logging
 from ..serializers import (
     AdminStep1LoginSerializer, AdminStep2LoginSerializer, 
     AdminStep3LoginSerializer, SetupSecondPasswordSerializer,
-    AdminProfileUpdateSerializer
+    AdminProfileUpdateSerializer, CheckSecondPasswordSetupResponseSerializer,
 )
 from ..models import AdminLoginSession, User, AdminSecurity, OTPCode
 from ..permissions import IsAdminUser
@@ -496,6 +498,7 @@ class SetupSecondPasswordView(generics.GenericAPIView):
 
 # -------------------- Check Second Password Setup --------------------
 class CheckSecondPasswordSetupView(generics.GenericAPIView):
+    serializer_class = CheckSecondPasswordSetupResponseSerializer
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
@@ -647,6 +650,7 @@ class AdminProfileUpdateView(generics.UpdateAPIView):
 
 
 # -------------------- Debug Session --------------------
+@extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
 @api_view(['POST', 'GET'])
 @permission_classes([AllowAny])
 def debug_session(request):

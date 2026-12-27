@@ -44,12 +44,20 @@ class RequestFilteringPaginationTests(TestCase):
             user=self.customer, amount=Decimal("12.00"), currency="USD", wallet_currency="USD", status="pending",
             user_input_data={"provider": "alpha"},
         )
+        self.second_standard = StandardShippingRequest.objects.create(
+            user=self.customer, amount=Decimal("13.00"), currency="USD", wallet_currency="USD", status="pending",
+            user_input_data={"provider": "alpha"},
+        )
         self.other_standard = StandardShippingRequest.objects.create(
             user=self.other_customer, amount=Decimal("30.00"), currency="SYP", wallet_currency="SYP", status="approved",
             user_input_data={"provider": "beta"},
         )
         self.via_agent = AgentShippingRequest.objects.create(
             user=self.customer, agent=self.agent, amount=Decimal("15.00"), currency="USD", wallet_currency="USD",
+            status="pending", user_input_data={"provider": "alpha"},
+        )
+        self.second_via_agent = AgentShippingRequest.objects.create(
+            user=self.customer, agent=self.agent, amount=Decimal("17.00"), currency="USD", wallet_currency="USD",
             status="pending", user_input_data={"provider": "alpha"},
         )
         self.other_via_agent = AgentShippingRequest.objects.create(
@@ -60,10 +68,19 @@ class RequestFilteringPaginationTests(TestCase):
             agent=self.agent, amount=Decimal("18.00"), currency="USD", wallet_currency="USD", status="pending",
             user_input_data={"provider": "alpha"},
         )
+        self.second_agent_admin_shipping = AgentAdminShippingRequest.objects.create(
+            agent=self.agent, amount=Decimal("19.00"), currency="USD", wallet_currency="USD", status="pending",
+            user_input_data={"provider": "alpha"},
+        )
         self.wallet = Wallet.objects.get(user=self.customer, currency="USD")
         self.cashout = Transaction.objects.create(
             user=self.customer, wallet=self.wallet, currency="USD", transaction_type="cashout",
             amount=Decimal("-5.00"), status="pending", note="alpha cashout", recipient=self.agent,
+            operation_context={"provider": "alpha"},
+        )
+        self.second_cashout = Transaction.objects.create(
+            user=self.customer, wallet=self.wallet, currency="USD", transaction_type="cashout",
+            amount=Decimal("-7.00"), status="pending", note="alpha cashout second", recipient=self.agent,
             operation_context={"provider": "alpha"},
         )
         self.other_cashout = Transaction.objects.create(
@@ -130,12 +147,34 @@ class RequestFilteringPaginationTests(TestCase):
             "/api/shipping/standard/",
             "/api/shipping/via-agent/",
             "/api/shipping/agent-admin/",
-            "/api/agents/admin/cashout/",
         ):
             response = self.client.get(path, {"page_size": 1, "provider": "alpha"})
             self.assertEqual(response.status_code, 200, path)
-            self.assertEqual(set(response.data), {"count", "next", "previous", "results"})
-            self.assertEqual(response.data["count"], 1, path)
+            self.assertEqual(set(response.data), {"count", "next", "previous", "results", "summary"}, path)
+            self.assertEqual(response.data["count"], 2, path)
+            self.assertEqual(response.data["summary"]["total_count"], 2, path)
+            self.assertEqual(sum(response.data["summary"]["counts_by_status"].values()), 2, path)
+            self.assertEqual(set(response.data["summary"]["amounts_by_currency"]), {"USD"}, path)
+            self.assertEqual(len(response.data["results"]), 1, path)
+            # The summary describes the filtered queryset, not just this page.
+            second = self.client.get(path, {"page_size": 1, "provider": "alpha", "page": 2})
+            self.assertEqual(second.status_code, 200, path)
+            self.assertEqual(second.data["count"], response.data["count"], path)
+            self.assertEqual(second.data["summary"], response.data["summary"], path)
+
+        # AdminCashoutListView uses the established count/results pagination
+        # contract; it does not expose a shipping-style financial summary.
+        cashouts = self.client.get("/api/agents/admin/cashout/", {"page_size": 1, "provider": "alpha"})
+        self.assertEqual(cashouts.status_code, 200)
+        self.assertEqual(set(cashouts.data), {"count", "next", "previous", "results"})
+        self.assertEqual(cashouts.data["count"], 2)
+        self.assertEqual(len(cashouts.data["results"]), 1)
+        next_cashouts = self.client.get(
+            "/api/agents/admin/cashout/", {"page_size": 1, "provider": "alpha", "page": 2},
+        )
+        self.assertEqual(next_cashouts.status_code, 200)
+        self.assertEqual(next_cashouts.data["count"], cashouts.data["count"])
+        self.assertNotEqual(cashouts.data["results"][0]["id"], next_cashouts.data["results"][0]["id"])
 
         before = Transaction.objects.count()
         response = self.client.get("/api/agents/admin/cashout/?page_size=100")

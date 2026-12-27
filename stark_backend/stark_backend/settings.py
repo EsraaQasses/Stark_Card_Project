@@ -266,6 +266,26 @@ REST_FRAMEWORK = {
     }
 }
 
+# Keep generated enum component names stable and tied to their source model
+# choices. This affects schema generation only, not runtime field validation.
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Stark Card API",
+    "VERSION": "2.0.0",
+    "ENUM_NAME_OVERRIDES": {
+        "Currency": "users.models.User.CURRENCY_CHOICES",
+        "BalanceAdjustmentCurrency": "users.models.CustomerBalanceAdjustment.CURRENCY_CHOICES",
+        "TransactionStatus": "transactions.models.Transaction.STATUS_CHOICES",
+        "PaymentStatus": "payment.models.Payment.STATUS_CHOICES",
+        "ExchangeRateQuoteStatus": "wallets.models.ExchangeRateQuote.STATUS_CHOICES",
+        "BalanceAdjustmentStatus": "users.models.CustomerBalanceAdjustment.STATUS_CHOICES",
+        "ProductSyncRunStatus": "third_party_apis.models.ProductSyncRun.STATUS_CHOICES",
+        "ProductSyncResultStatus": "third_party_apis.models.ProductSyncResult.STATUS_CHOICES",
+        "Provider": "third_party_apis.models.ThirdPartyAPI.PROVIDER_CHOICES",
+        "ShippingStatus": "shipping.models.Shipping.STATUS_CHOICES",
+        "RequestStatus": "all_requests.models.Request.STATUS_CHOICES",
+    },
+}
+
 # JWT settings
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=24),  # Increased from 60 minutes
@@ -289,13 +309,6 @@ TIME_ZONE = 'Asia/Damascus'
 USE_I18N = True
 USE_TZ = True
 
-print("Stark Backend Settings Loaded - DEBUG:", DEBUG)
-print("DJANGO_ENV:", DJANGO_ENV)
-print("Email configured for:", env_value('EMAIL_HOST_USER', default='Not set'))
-print("Admin Security: 3-Step Login Enabled")
-print("Allowed Hosts:", ALLOWED_HOSTS)
-print("Email Backend:", env_value('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend'))
-print("SMTP Server:", env_value('EMAIL_HOST', default='smtp.gmail.com'), ":", env_value('EMAIL_PORT', default='587'))
 
 # =============================================================================
 # EMAIL CONFIGURATION
@@ -399,6 +412,16 @@ if DJANGO_ENV in {"staging", "production"}:
 if USE_SECURE_PROXY_HEADER:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', default=USE_HTTPS, required=DJANGO_ENV in {"staging", "production"})
+SECURE_HSTS_SECONDS = env_int('SECURE_HSTS_SECONDS', default=0, minimum=0, maximum=63072000)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', default=False)
+SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', default=False)
+if SECURE_HSTS_PRELOAD and (
+    not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31536000
+):
+    raise ImproperlyConfigured(
+        "HSTS preload requires SECURE_HSTS_INCLUDE_SUBDOMAINS=True and "
+        "SECURE_HSTS_SECONDS of at least 31536000."
+    )
 
 # File upload settings - increased for product images
 FILE_UPLOAD_MAX_MEMORY_SIZE = 70 * 1024 * 1024  # 10MB
@@ -410,17 +433,27 @@ MEDIA_BASE_URL = env_value('MEDIA_BASE_URL', default=None)
 PRODUCT_IMAGE_PLACEHOLDER_URL = env_value(
     'PRODUCT_IMAGE_PLACEHOLDER_URL', default='/media/placeholders/product-placeholder.svg'
 )
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+def filesystem_path(name, default):
+    raw = os.getenv(name)
+    value = default if raw is None else raw.strip()
+    if not value:
+        if DJANGO_ENV in {"staging", "production"}:
+            raise ImproperlyConfigured(f"{name} must not be empty in {DJANGO_ENV}.")
+        value = default
+    if DJANGO_ENV in {"staging", "production"} and not os.path.isabs(value):
+        raise ImproperlyConfigured(f"{name} must be an absolute path in {DJANGO_ENV}.")
+    return os.path.abspath(value)
+
+
+MEDIA_ROOT = filesystem_path('MEDIA_ROOT', os.path.join(BASE_DIR, 'media'))
 
 # Static files configuration (if not set)
 STATIC_URL = '/static/'
-STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+STATIC_ROOT = filesystem_path('STATIC_ROOT', os.path.join(BASE_DIR, 'staticfiles'))
+PENDING_PURCHASE_LOG_FILE = filesystem_path(
+    'PENDING_PURCHASE_LOG_FILE', os.path.join(BASE_DIR, 'pending_purchases.log'),
+)
 
-# Create directories if they don't exist
-os.makedirs(MEDIA_ROOT, exist_ok=True)
-os.makedirs(STATIC_ROOT, exist_ok=True)
-
-print("Media and Static configuration loaded")
 
 # =============================================================================
 # AUTH/FRONTEND CONFIG

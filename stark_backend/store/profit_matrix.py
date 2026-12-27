@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 """Admin configuration of per-category product overrides used by PricingPolicy."""
 from decimal import Decimal
 
@@ -74,6 +76,7 @@ def rate_data(rate):
 class ProductProfitMatrixView(APIView):
     permission_classes = [IsAdminUser]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def get(self, request):
         filters = MatrixFilterSerializer(data=request.query_params.dict())
         filters.is_valid(raise_exception=True)
@@ -121,6 +124,7 @@ class ProductProfitMatrixView(APIView):
         }
         return response
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     @transaction.atomic
     def patch(self, request):
         serializer = RateBatchSerializer(data=request.data)

@@ -1,4 +1,4 @@
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, OpenApiTypes, extend_schema
 from django.db import IntegrityError
 from rest_framework import status
 from rest_framework.response import Response
@@ -44,6 +44,7 @@ class WAWPConfigurationView(APIView):
         AuditLogger.log(request, "WAWP_CONFIGURATION_UPDATED", "wawp", config.id, {"credentials_replaced": "access_token" in request.data})
         return Response(serializer.data)
 
+    @extend_schema(responses={204: OpenApiResponse(description="WAWP configuration deleted, if present.")})
     def delete(self, request):
         config = ThirdPartyAPI.objects.filter(provider="wawp").first()
         if config:
@@ -55,6 +56,7 @@ class WAWPConfigurationView(APIView):
 class WAWPActionView(APIView):
     permission_classes = [IsAdminUser]
 
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request, action):
         config = ThirdPartyAPI.objects.filter(provider="wawp").first()
         if action in {"activate", "deactivate"}:

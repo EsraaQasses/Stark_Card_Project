@@ -1,4 +1,5 @@
 from decimal import Decimal
+import json
 
 from django.test import TestCase
 from django.utils import timezone
@@ -202,7 +203,13 @@ class WalletEndpointFlowTests(TestCase):
         history = self.client.get("/api/transactions/transactions/", {"transaction_type": "transfer"})
         self.assertEqual(history.status_code, 200, history.data)
         received = next(item for item in history.data if item["direction"] == "in")
-        self.assertEqual(received["amount"], "7.50000000")
+        self.assertEqual(received["amount"], Decimal("7.50000000"))
+        rendered = history.json()
+        rendered_received = next(item for item in rendered if item["direction"] == "in")
+        content_received = next(item for item in json.loads(history.content) if item["direction"] == "in")
+        self.assertEqual(rendered_received["amount"], 7.5)
+        self.assertIsInstance(rendered_received["amount"], (int, float))
+        self.assertEqual(content_received["amount"], 7.5)
         self.assertEqual(received["sender_name"], "Wallet Endpoint User")
         self.assertEqual(received["status"], "approved")
         self.assertIsNotNone(received["created_at"])

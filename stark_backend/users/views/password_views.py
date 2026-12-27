@@ -1,3 +1,5 @@
+from system.openapi_response_shapes import JSON_OBJECT, JSON_OBJECT_ARRAY, JSON_OBJECT_OR_ARRAY, JSON_OBJECT_REQUEST
+from drf_spectacular.utils import extend_schema
 import re
 import secrets
 import string
@@ -42,6 +44,7 @@ def api_error(code, en, ar, details=None, http_status=status.HTTP_400_BAD_REQUES
 class DeprecatedPasswordResetView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(responses=JSON_OBJECT, request=None)
     def post(self, request, *args, **kwargs):
         response = Response({
             "code": "PASSWORD_RESET_ENDPOINT_DEPRECATED",
@@ -105,6 +108,7 @@ class PasswordResetRequestView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [PasswordResetRequestThrottle]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         email = request.data.get("email")
         if not isinstance(email, str):
@@ -128,6 +132,7 @@ class PasswordResetVerifyView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [PasswordResetVerifyThrottle]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         request_id, code = request.data.get("request_id"), request.data.get("code")
         if not isinstance(request_id, str) or not _ascii_code(code):
@@ -172,6 +177,7 @@ class PasswordResetResendView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [PasswordResetResendThrottle]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         request_id = request.data.get("request_id")
         if not isinstance(request_id, str):
@@ -194,6 +200,7 @@ class PasswordResetResendView(APIView):
 class PasswordResetConfirmView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         token = request.data.get("reset_token")
         password = request.data.get("new_password")
@@ -224,6 +231,7 @@ class PasswordChangeView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = [PasswordChangeThrottle]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request):
         current = request.data.get("current_password", request.data.get("old_password"))
         password = request.data.get("new_password")
@@ -257,6 +265,7 @@ class AdminPasswordResetSendView(APIView):
     permission_classes = [IsAdminUser]
     throttle_classes = [AdminPasswordResetThrottle]
 
+    @extend_schema(responses=JSON_OBJECT, request=JSON_OBJECT_REQUEST)
     def post(self, request, user_id):
         reason = request.data.get("reason")
         if not isinstance(reason, str) or len(reason.strip()) < 10:

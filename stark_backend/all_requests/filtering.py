@@ -186,12 +186,9 @@ class ShippingFilterSet(RequestFilterSet):
         ("processing", "Processing"), ("failed", "Failed"),
     ))
     reviewer = IDFilter(field_name="approved_by_id")
-    agent = IDFilter(method="filter_agent")
+    agent = IDFilter(field_name="user__agent_id")
     provider = django_filters.CharFilter(method="filter_provider")
     search_fields = ("user__name", "user__full_name", "user__email", "request__title", "request__description")
-
-    def filter_agent(self, queryset, name, value):
-        return queryset.filter(user__agent_id=value)
 
     def filter_provider(self, queryset, name, value):
         return queryset.filter(request__user_input_data__provider__iexact=value)
@@ -212,8 +209,7 @@ class StandardShippingFilterSet(BaseShippingFilterSet):
 
 
 class AgentShippingFilterSet(BaseShippingFilterSet):
-    def filter_agent(self, queryset, name, value):
-        return queryset.filter(agent_id=value)
+    agent = IDFilter(field_name="agent_id")
 
     search_fields = ("user__name", "user__full_name", "user__email", "agent__name", "agent__full_name", "user_input_data")
 
@@ -225,10 +221,8 @@ class AgentShippingFilterSet(BaseShippingFilterSet):
 
 class AgentAdminShippingFilterSet(ShippingFilterSet):
     user = IDFilter(field_name="agent_id")
+    agent = IDFilter(field_name="agent_id")
     search_fields = ("agent__name", "agent__full_name", "agent__email", "user_input_data")
-
-    def filter_agent(self, queryset, name, value):
-        return queryset.filter(agent_id=value)
 
     def filter_provider(self, queryset, name, value):
         return queryset.filter(user_input_data__provider__iexact=value)
@@ -240,13 +234,10 @@ class AgentAdminShippingFilterSet(ShippingFilterSet):
 
 
 class AllRequestFilterSet(RequestFilterSet):
-    reviewer = IDFilter(method="filter_reviewer")
+    reviewer = IDFilter(field_name="shipping__approved_by_id")
     agent = IDFilter(field_name="user__agent_id")
     provider = django_filters.CharFilter(field_name="user_input_data__provider", lookup_expr="iexact")
     search_fields = RequestFilterSet.search_fields + ("user_input_data",)
-
-    def filter_reviewer(self, queryset, name, value):
-        return queryset.filter(shipping__approved_by_id=value)
 
     class Meta:
         from all_requests.models import Request

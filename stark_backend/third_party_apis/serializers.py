@@ -16,10 +16,10 @@ class ThirdPartyAPISerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['created_at', 'updated_at']
 
-    def get_api_key_set(self, obj):
+    def get_api_key_set(self, obj) -> bool:
         return bool(obj.encrypted_api_key)
 
-    def get_products_count(self, obj):
+    def get_products_count(self, obj) -> int:
         try:
             from store.models import ExternalProduct
             return ExternalProduct.objects.filter(api_config=obj).count()

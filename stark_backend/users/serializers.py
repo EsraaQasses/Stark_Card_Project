@@ -12,6 +12,7 @@ from django.contrib.auth.hashers import make_password, check_password
 from decimal import Decimal
 import logging
 from .utils.email_service import EmailService
+from drf_spectacular.utils import extend_schema_field
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ class CustomerCategorySerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['created_at', 'updated_at', 'users_count']
 
-    def get_users_count(self, obj):
+    def get_users_count(self, obj) -> int:
         return obj.users.count()
 
 class CustomerCategoryCreateSerializer(serializers.ModelSerializer):
@@ -275,9 +276,10 @@ class UserSerializer(serializers.ModelSerializer):
                           "category_assigned_by", "category_assigned_by_name",
                           "wallet_summary", "wallet_balance"]
 
-    def get_is_verified(self, obj):
+    def get_is_verified(self, obj) -> bool:
         return obj.identities.filter(is_verified=True).exists()
 
+    @extend_schema_field(serializers.DictField(child=serializers.JSONField(), allow_null=True))
     def get_connected_agent(self, obj):
         if obj.agent:
             return {
@@ -287,6 +289,7 @@ class UserSerializer(serializers.ModelSerializer):
             }
         return None
 
+    @extend_schema_field(serializers.DictField(child=serializers.FloatField()))
     def get_balances(self, obj):
         """Legacy method - kept for backward compatibility"""
         try:
@@ -301,13 +304,14 @@ class UserSerializer(serializers.ModelSerializer):
         
         return {"USD": 0.0, "SYP": 0.0}
 
-    def get_first_name(self, obj):
+    def get_first_name(self, obj) -> str:
         return obj.full_name.split(' ')[0] if obj.full_name else ''
 
-    def get_last_name(self, obj):
+    def get_last_name(self, obj) -> str:
         parts = obj.full_name.split(' ')
         return ' '.join(parts[1:]) if len(parts) > 1 else ''
 
+    @extend_schema_field(serializers.DictField(child=serializers.JSONField()))
     def get_customer_category(self, obj):
         """Get user's customer category information"""
         if obj.category:
@@ -341,6 +345,7 @@ class UserSerializer(serializers.ModelSerializer):
             'notes': 'No category assigned'
         }
 
+    @extend_schema_field(serializers.JSONField(allow_null=True))
     def get_wallet_summary(self, obj):
         """Get comprehensive wallet summary for the user"""
         try:
@@ -367,6 +372,7 @@ class UserSerializer(serializers.ModelSerializer):
         
         return None
 
+    @extend_schema_field(serializers.DictField(child=serializers.FloatField()))
     def get_wallet_balance(self, obj):
         """Get simple wallet balance for lists and admin views"""
         try:
@@ -569,7 +575,7 @@ class AgentUserSerializer(serializers.ModelSerializer):
             "wallet_balance"  # NEW
         ]
 
-    def get_users_count(self, obj):
+    def get_users_count(self, obj) -> int:
         return obj.subordinates.count() if hasattr(obj, "subordinates") else 0
 
     def get_balance(self, obj):
@@ -588,12 +594,14 @@ class AgentUserSerializer(serializers.ModelSerializer):
     def get_status(self, obj):
         return "Banned" if getattr(obj, "is_banned", False) else "Active"
 
+    @extend_schema_field(serializers.DictField(child=serializers.JSONField()))
     def get_customer_category(self, obj):
         """Get agent's customer category information"""
         if obj.category:
             return obj.category.display_name
         return "Default"
 
+    @extend_schema_field(serializers.DictField(child=serializers.FloatField()))
     def get_wallet_balance(self, obj):
         """Get wallet balance for agent"""
         try:
@@ -630,12 +638,14 @@ class SubordinateUserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.DictField(child=serializers.JSONField()))
     def get_customer_category(self, obj):
         """Get subordinate's customer category"""
         if obj.category:
             return obj.category.display_name
         return "Default"
 
+    @extend_schema_field(serializers.DictField(child=serializers.FloatField()))
     def get_wallet_balance(self, obj):
         """Get wallet balance for subordinate"""
         try:
@@ -676,13 +686,14 @@ class UserProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "role", "agent_code", "connected_agent", "agent_users", 
                           "is_banned", "category_assigned_at", "wallet_summary"]
 
-    def get_first_name(self, obj):
+    def get_first_name(self, obj) -> str:
         return obj.full_name.split(' ')[0] if obj.full_name else ''
 
-    def get_last_name(self, obj):
+    def get_last_name(self, obj) -> str:
         parts = obj.full_name.split(' ')
         return ' '.join(parts[1:]) if len(parts) > 1 else ''
 
+    @extend_schema_field(serializers.DictField(child=serializers.JSONField(), allow_null=True))
     def get_connected_agent(self, obj):
         if obj.agent:
             return {
@@ -692,6 +703,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             }
         return None
 
+    @extend_schema_field(serializers.ListField(child=serializers.DictField(child=serializers.JSONField())))
     def get_agent_users(self, obj):
         if obj.role == "agent":
             return [
@@ -707,6 +719,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             ]
         return []
 
+    @extend_schema_field(serializers.DictField(child=serializers.FloatField()))
     def get_balances(self, obj):
         """Legacy method - kept for backward compatibility"""
         try:
@@ -720,11 +733,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             pass
         return {}
 
-    def get_avatar_url(self, obj):
+    def get_avatar_url(self, obj) -> str | None:
         if obj.avatar:
             return obj.avatar.url
         return None
 
+    @extend_schema_field(serializers.DictField(child=serializers.JSONField()))
     def get_customer_category(self, obj):
         """Get user's customer category information"""
         if obj.category:
@@ -758,7 +772,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'notes': 'No category assigned'
         }
 
-    def get_user_final_price_multiplier(self, obj):
+    def get_user_final_price_multiplier(self, obj) -> float:
         """Get the multiplier for calculating final prices for this user"""
         try:
             profit_percentage = obj.effective_profit_percentage
@@ -767,6 +781,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         except Exception:
             return 1.0
 
+    @extend_schema_field(serializers.JSONField(allow_null=True))
     def get_wallet_summary(self, obj):
         """Get detailed wallet summary for profile"""
         try:
@@ -1012,3 +1027,14 @@ class SimpleUserSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return 0.0
+
+
+class VerifyEmailResponseSerializer(serializers.Serializer):
+    message = serializers.CharField(required=False)
+    error = serializers.CharField(required=False)
+
+
+class CheckSecondPasswordSetupResponseSerializer(serializers.Serializer):
+    success = serializers.BooleanField(required=False)
+    is_second_password_set = serializers.BooleanField(required=False)
+    error = serializers.CharField(required=False)

@@ -87,25 +87,25 @@ class PaymentSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
     
-    def get_status_display(self, obj):
+    def get_status_display(self, obj) -> str:
         """Get human-readable status"""
         return dict(Payment.STATUS_CHOICES).get(obj.status, obj.status)
     
-    def get_created_at_formatted(self, obj):
+    def get_created_at_formatted(self, obj) -> str:
         """Format created date"""
         return format_damascus_datetime(obj.created_at, '%Y-%m-%d %H:%M:%S')
     
-    def get_profit_amount(self, obj):
+    def get_profit_amount(self, obj) -> float:
         """Get calculated profit amount"""
         return float(obj.get_profit_amount())
 
-    def get_gamer_id(self, obj):
+    def get_gamer_id(self, obj) -> str | int | None:
         """Expose gamer_id from user_inputs for payment record"""
         if isinstance(obj.user_inputs, dict):
             return obj.user_inputs.get('gamer_id') or obj.user_inputs.get('player_id')
         return None
 
-    def get_selected_option(self, obj):
+    def get_selected_option(self, obj) -> str | int | None:
         """Expose selected_option from user_inputs for payment record"""
         if isinstance(obj.user_inputs, dict):
             return obj.user_inputs.get('selected_option')
@@ -157,11 +157,11 @@ class PaymentListSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
     
-    def get_created_at_formatted(self, obj):
+    def get_created_at_formatted(self, obj) -> str:
         """Format created date"""
         return format_damascus_datetime(obj.created_at, '%Y-%m-%d %H:%M')
     
-    def get_status_display(self, obj):
+    def get_status_display(self, obj) -> str:
         """Get human-readable status"""
         return dict(Payment.STATUS_CHOICES).get(obj.status, obj.status)
 
@@ -184,3 +184,11 @@ class PaymentStatisticsSerializer(serializers.Serializer):
         data = super().to_representation(instance)
         data['success_rate'] = f"{data['success_rate']}%"
         return data
+
+
+class WalletPaymentBalanceSerializer(serializers.Serializer):
+    available_balance = serializers.FloatField()
+    pending_balance = serializers.FloatField()
+    total_balance = serializers.FloatField()
+    currency = serializers.ChoiceField(choices=[("USD", "USD"), ("SYP", "SYP")])
+    message = serializers.CharField(required=False)

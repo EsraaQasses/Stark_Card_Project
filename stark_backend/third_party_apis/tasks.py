@@ -4,10 +4,9 @@ Prevents blocking the main request thread during slow API calls.
 """
 
 import logging
+import os
 import threading
 import queue
-import os
-import time
 from typing import Dict, Any, Callable
 from django.db import connection
 from django.core.mail import send_mail
@@ -21,8 +20,6 @@ logger = logging.getLogger(__name__)
 # Global task queue
 _task_queue = queue.Queue()
 _worker_thread = None
-_pending_poll_thread = None
-_pending_poll_lock = threading.Lock()
 
 
 def _get_audit_logger():
@@ -32,9 +29,8 @@ def _get_audit_logger():
     if audit_logger.handlers:
         return audit_logger
 
-    log_path = os.getenv("PENDING_PURCHASE_LOG_FILE")
-    if not log_path:
-        log_path = os.path.join(str(settings.BASE_DIR), "pending_purchases.log")
+    log_path = settings.PENDING_PURCHASE_LOG_FILE
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
 
     audit_logger.setLevel(logging.INFO)
     handler = logging.FileHandler(log_path)
@@ -85,86 +81,99 @@ def _poll_pending_purchases_once():
     from third_party_apis.services.api_service import APIService
 
     audit_logger = _get_audit_logger()
-    try:
-        pending_qs = APITransaction.objects.filter(
-            endpoint_used="/api/purchase",
-            internal_transaction__status="pending",
-        ).select_related("api_config", "internal_transaction")
+    pending_qs = APITransaction.objects.filter(
+        endpoint_used="/api/purchase",
+        internal_transaction__status="pending",
+    ).select_related("api_config", "internal_transaction")
 
-        checked = 0
-        updated = 0
-        for api_tx in pending_qs:
-            checked += 1
-            external_order_id = api_tx.external_transaction_id
-            if not external_order_id and isinstance(api_tx.response_payload, dict):
-                external_order_id = (
-                    api_tx.response_payload.get("local_id")
-                    or api_tx.response_payload.get("order_uuid")
-                )
-            if not external_order_id:
-                continue
+    checked = 0
+    updated = 0
+    failed = 0
+    unknown = 0
+    pending = 0
+    for api_tx in pending_qs:
+        checked += 1
+        external_order_id = api_tx.external_transaction_id
+        if not external_order_id and isinstance(api_tx.response_payload, dict):
+            external_order_id = (
+                api_tx.response_payload.get("local_id")
+                or api_tx.response_payload.get("order_uuid")
+            )
+        if not external_order_id:
+            failed += 1
+            audit_logger.warning(
+                "tx=%s provider=%s error=missing_external_order_id",
+                api_tx.internal_transaction_id,
+                api_tx.api_config.provider,
+            )
+            continue
 
+        try:
             result = APIService.update_order_status(api_tx.api_config_id, external_order_id)
-            if result.get("success"):
+        except Exception as exc:
+            result = {"success": False, "error": type(exc).__name__}
+
+        if result.get("success"):
+            status = result.get("status")
+            if status == "unknown":
+                unknown += 1
+                audit_logger.warning(
+                    "tx=%s provider=%s external=%s status=unknown",
+                    api_tx.internal_transaction_id,
+                    api_tx.api_config.provider,
+                    external_order_id,
+                )
+            elif status in {"approved", "rejected"}:
                 updated += 1
                 audit_logger.info(
                     "tx=%s provider=%s external=%s status=%s raw=%s",
                     api_tx.internal_transaction_id,
                     api_tx.api_config.provider,
                     external_order_id,
-                    result.get("status"),
+                    status,
                     result.get("raw_status"),
                 )
-            else:
-                audit_logger.warning(
-                    "tx=%s provider=%s external=%s error=%s",
+            elif status == "pending":
+                pending += 1
+                audit_logger.info(
+                    "tx=%s provider=%s external=%s status=pending",
                     api_tx.internal_transaction_id,
                     api_tx.api_config.provider,
                     external_order_id,
-                    result.get("error"),
                 )
-
-        audit_logger.info("poll_done checked=%s updated=%s", checked, updated)
-    except Exception as exc:
-        audit_logger.error("poll_failed error=%s", exc)
-
-
-def _pending_purchase_poll_loop(interval_minutes: int):
-    """Background loop to poll pending purchases."""
-    audit_logger = _get_audit_logger()
-    audit_logger.info("pending_poll_started interval_minutes=%s", interval_minutes)
-    while True:
-        try:
-            # Close old connections before long-running tasks
-            connection.close()
-        except Exception:
-            pass
-        _poll_pending_purchases_once()
-        time.sleep(max(interval_minutes, 1) * 60)
-
-
-def start_pending_purchase_scheduler():
-    """Start background scheduler for pending purchase polling."""
-    global _pending_poll_thread
-    enabled = os.getenv("PENDING_PURCHASE_POLL_ENABLED", "true").lower() in ("1", "true", "yes")
-    if not enabled:
-        logger.info("Pending purchase polling disabled by env")
-        return
-
-    try:
-        interval = int(os.getenv("PENDING_PURCHASE_POLL_MINUTES", "5"))
-    except Exception:
-        interval = 5
-
-    with _pending_poll_lock:
-        if _pending_poll_thread is None or not _pending_poll_thread.is_alive():
-            _pending_poll_thread = threading.Thread(
-                target=_pending_purchase_poll_loop,
-                args=(interval,),
-                daemon=True,
+            else:
+                unknown += 1
+                audit_logger.warning(
+                    "tx=%s provider=%s external=%s status=unrecognized_normalized_status",
+                    api_tx.internal_transaction_id,
+                    api_tx.api_config.provider,
+                    external_order_id,
+                )
+        else:
+            failed += 1
+            audit_logger.warning(
+                "tx=%s provider=%s external=%s error=%s",
+                api_tx.internal_transaction_id,
+                api_tx.api_config.provider,
+                external_order_id,
+                result.get("error", "status_check_failed"),
             )
-            _pending_poll_thread.start()
-            logger.info("Pending purchase polling thread started")
+
+    audit_logger.info(
+        "poll_done checked=%s updated=%s pending=%s failed=%s unknown=%s",
+        checked,
+        updated,
+        pending,
+        failed,
+        unknown,
+    )
+    return {
+        "checked": checked,
+        "updated": updated,
+        "pending": pending,
+        "failed": failed,
+        "unknown": unknown,
+    }
 
 
 def notify_purchase_completed(transaction_id: int, success: bool, error_msg: str = None):

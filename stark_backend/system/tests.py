@@ -138,3 +138,14 @@ class NotificationApiTests(TestCase):
 			send_push_to_user(user_id=self.user.id, title="Title", body="Body")
 		device.refresh_from_db()
 		self.assertFalse(device.is_active)
+
+
+class HealthCheckTests(TestCase):
+	def test_health_endpoint_confirms_database_readiness(self):
+		response = self.client.get("/api/system/healthz/")
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.json(), {"status": "ok"})
+
+	def test_health_endpoint_rejects_non_get_requests(self):
+		response = self.client.post("/api/system/healthz/")
+		self.assertEqual(response.status_code, 405)
